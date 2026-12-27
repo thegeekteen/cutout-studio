@@ -8,6 +8,8 @@ ADD --checksum=sha256:4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9
     https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth /pth/
 ADD --checksum=sha256:11341a6a1c12646627e8d28da025bfec8aad027929d377cbe8fd4759636cc77c \
     https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-epoch_244.pth /pth/
+ADD --checksum=sha256:6a1e050c6ec2697e5ed268455df544782b023acf8643ab771250979094875ab1 \
+    https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-bb_swin_v1_tiny-epoch_232.pth /pth/
 RUN pip install --no-cache-dir torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
 COPY tools/models/requirements.txt /w/
 RUN pip install --no-cache-dir -r /w/requirements.txt && pip install --no-cache-dir --no-deps spandrel==0.4.2

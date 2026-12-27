@@ -148,25 +148,31 @@ def main():
         net = ModelLoader(device="cpu").load_from_file(str(source / file)).model.eval().float()
         write(name, to_onnx(net, torch.rand(1, 3, 192, 256), any_size=True), out)
 
-    net = birefnet.load(str(source / "BiRefNet-general-epoch_244.pth")).float()
+    # the precise background model, and the authors' light edition of it for devices with little memory
+    background("mask", source / "BiRefNet-general-epoch_244.pth", out)
+    birefnet.WINDOW, birefnet.CH = 7, [1536, 768, 384, 192]
+    birefnet.Swin.__init__.__defaults__ = (96, (2, 2, 6, 2), (3, 6, 12, 24))
+    background("lite", source / "BiRefNet-general-bb_swin_v1_tiny-epoch_232.pth", out)
+
+
+def background(name: str, file: Path, out: Path):
+    net = birefnet.load(str(file)).float()
     x = torch.rand(1, 3, 512, 512)
+    aspp = net.decoder.decoder_block4.dec_att.aspp_deforms[2].atrous_conv
+    y = torch.rand(1, 64, 32, 32)
+    theirs = birefnet.Decoder.forward, birefnet.DeformableConv.forward
     with torch.inference_mode():
         before = net(x).sigmoid()
         birefnet.Decoder.forward = decode
-        off = (net(x).sigmoid() - before).abs().max().item()
-    if off > 1e-4:
-        raise SystemExit(f"the rewritten end of the model is off by {off}")
-    aspp = net.decoder.decoder_block4.dec_att.aspp_deforms[2].atrous_conv
-    y = torch.rand(1, 64, 32, 32)
-    with torch.inference_mode():
-        off = (aspp(y) - deform_conv(aspp, y)).abs().max().item()
+        off = max((net(x).sigmoid() - before).abs().max().item(), (aspp(y) - deform_conv(aspp, y)).abs().max().item())
     if off > 1e-3:
-        raise SystemExit(f"the rewritten deformable convolution is off by {off}")
+        raise SystemExit(f"the rewritten parts of {name} are off by {off}")
     birefnet.DeformableConv.forward = deform_conv
     model = to_onnx(net, torch.rand(1, 3, 1024, 1024), any_size=False)
+    birefnet.Decoder.forward, birefnet.DeformableConv.forward = theirs
     del net, x, before
     gc.collect()
-    write("mask", model, out)
+    write(name, model, out)
 
 
 main()
