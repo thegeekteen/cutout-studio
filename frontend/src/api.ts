@@ -11,6 +11,7 @@ const waiting = new Map<number, { yes: (v: never) => void; no: (e: Error) => voi
 /** Only one tab at a time may do this: two would overwrite each other's work. */
 export function start() {
   worker ??= new Worker(new URL(`./core/core.worker.ts`, import.meta.url), { type: 'module', name: 'core' })
+  worker.postMessage(new URLSearchParams(location.search).has('processor') ? 'processor' : 'begin')
   worker.onmessage = ({ data }: MessageEvent<Answer>) => {
     const w = waiting.get(data.id)
     if (!w) return

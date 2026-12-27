@@ -22,9 +22,13 @@ const read = async (): Promise<Options> => {
 }
 if (small()) Object.assign(SIZES, { photoMost: 16_000_000, photoLarge: 12_000_000 }) // what a phone can show and keep in memory
 
+/** The first message only says whether to leave the graphics card alone. */
+const begun = new Promise<boolean>((yes) => self.addEventListener('message', ({ data }) => yes(data === 'processor'), { once: true }))
+
 const starting = (async () => {
+  const processor = await begun
   let options = await read()
-  const models = new Chosen(options, (ready) => core.allow(ready))
+  const models = new Chosen(options, (ready) => core.allow(ready), processor)
   const core: Core = new Core(files, new Workers(), models, small() ? { ...LIMITS, pixels: 50_000_000 } : LIMITS)
   core.health = models.health
   core.allow(false)
@@ -54,7 +58,9 @@ const starting = (async () => {
   }
 })()
 
-self.onmessage = async ({ data: { id, method, args } }: MessageEvent<Call>) => {
+self.onmessage = async ({ data }: MessageEvent<Call | string>) => {
+  if (typeof data === 'string') return
+  const { id, method, args } = data
   const say = (a: Answer) => self.postMessage(a)
   try {
     const { core, own } = await starting

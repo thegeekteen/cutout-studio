@@ -12,12 +12,14 @@ export function small(): boolean {
 
 /** The models as chosen, and what the page should know about them. */
 export class Chosen implements Models {
-  private engine = new Engine(new URLSearchParams(self.location.search).has('processor') ? 'cpu' : 'gpu')
+  private engine: Engine
   private ready = false
   private message: string | null = null
   private asked = ''
 
-  constructor(private options: Options, private changed: (ready: boolean) => void) {}
+  constructor(private options: Options, private changed: (ready: boolean) => void, processor: boolean) {
+    this.engine = new Engine(processor ? 'cpu' : 'gpu')
+  }
 
   health = (): Health => ({ device: this.engine.found?.device ?? 'gpu', card: this.engine.found?.card ?? '', ready: this.ready, message: this.message })
 
