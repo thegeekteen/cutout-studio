@@ -1,0 +1,6 @@
+FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 libnuma1 libelf1t64 libdrm2 libdrm-amdgpu1 libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir --retries 10 --timeout 60 --index-url https://nightly.repo.amd.com/rocm/whl-next/ --extra-index-url https://pypi.org/simple \
+  "torch[device-gfx1151]==2.17.0a0+rocm10.3.0a20261203" "torchvision[device-gfx1151]==0.29.*; python_version>'0'" || \
+  pip install --no-cache-dir --retries 10 --timeout 60 --index-url https://nightly.repo.amd.com/rocm/whl-next/ --extra-index-url https://pypi.org/simple "torch[device-gfx1151]==2.17.0a0+rocm10.3.0a20261203"
+RUN pip install --no-cache-dir pillow numpy && pip install --no-cache-dir --no-deps spandrel safetensors einops typing_extensions

@@ -1,0 +1,4 @@
+FROM rocm/pytorch:rocm7.2.1_ubuntu24.04_py3.12_pytorch_release_2.9.1
+USER root
+COPY rocdxg.deb /tmp/rocdxg.deb
+RUN dpkg -i /tmp/rocdxg.deb && rm /tmp/rocdxg.deb && pip install --no-cache-dir --no-deps spandrel safetensors einops && pip install --no-cache-dir pymatting https://repo.radeon.com/rocm/manylinux/rocm-rel-7.2.1/onnxruntime_migraphx-1.23.2-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
