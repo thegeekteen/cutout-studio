@@ -241,6 +241,8 @@ export function seenSheet(s: SheetBrief) {
   else state.sheets[i] = brief
 }
 
+export const renameSheet = (id: string, name: string) => edit(() => api.changeSheet(id, { name }), seenSheet)
+
 export async function removeSheet(s: SheetBrief): Promise<boolean> {
   const yes = await ask({
     title: `Delete ${s.name}?`, text: 'Only the sheet goes. The stickers on it stay in your list.',
