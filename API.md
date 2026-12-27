@@ -17,20 +17,31 @@ Settings {
   paper: "letter" | "a4"   // for the "does it fit Print Then Cut" check
 }
 
+PhotoSettings {
+  quality: 1 | 2 | 4                             // times larger; 1 = as it came
+  background: "keep" | "remove" | "color"
+  color: "#rrggbb"
+}
+
 Picture {
   id: string
+  kind: "sticker" | "photo"                      // a photo only gets a better quality, another background, or both
   name: string                                   // file name without extension
   status: "queued" | "processing" | "ready" | "failed"
   step: "enlarging" | "removing_background" | "cleaning_edges" | null
   progress: number                               // 0..1
   error: string | null
-  settings: Settings
+  settings: Settings | PhotoSettings             // by kind
   revision: number                               // bumps whenever images change: use ?v={revision} on image URLs
-  width_in: number | null                        // finished size, null until ready
+  fresh: bool                                    // never been ready yet
+  input: [w, h]                                  // pixels, as it came
+  output: [w, h] | null                          // photos: pixels of the result (limits: 50 MP; over 25 MP nothing is enlarged)
+  see_through: bool                              // the download is a PNG with transparency; other photos are JPG
+  width_in: number | null                        // finished size, null until ready, and for photos
   height_in: number | null
   pieces: number | null                          // > 1 means it will cut as more than one piece: warn
   fits_page: bool | null                         // inside the largest cuttable area of the paper (either way up)
-  editor_width: number | null                    // pixel size of source, base and smart.png; stroke coordinates use it
+  editor_width: number | null                    // null for a photo that keeps its background; pixel size of source, base and smart.png; stroke coordinates use it
   editor_height: number | null
   missing: Box[]                                 // places the model may have left out, in editor pixels
   plain_background: bool                         // false: the smart brush may bring back too much
@@ -52,13 +63,16 @@ Stroke {
 | Method and path | Body | Returns |
 |---|---|---|
 | GET /api/health | | `{device: "gpu"\|"cpu", ready: bool, message: string\|null}`. `ready` false while model files download (message says so) or if loading failed |
-| GET /api/pictures | | `{pictures: Picture[], defaults: Settings}` |
-| POST /api/pictures | multipart, field `files` (repeated); JPG, PNG, WebP | `{pictures: Picture[], rejected: [{name, reason}]}` (`pictures` = the new ones) |
+| GET /api/pictures | | `{pictures: Picture[], defaults: {sticker: Settings, photo: PhotoSettings}}` |
+| POST /api/pictures | query `kind` (default sticker); multipart, field `files` (repeated); JPG, PNG, WebP | `{pictures: Picture[], rejected: [{name, reason}]}` (`pictures` = the new ones) |
 | GET /api/pictures/{id} | | Picture |
-| PATCH /api/pictures/{id} | `{settings?: Partial<Settings>, name?: string, nothing_missing?: true}` | Picture. `nothing_missing` clears `missing` |
+| PATCH /api/pictures/{id} | `{settings?: Partial<Settings>, name?: string, nothing_missing?: true}` | Picture. `nothing_missing` clears `missing`. A photo goes back to `queued` when the change needs a model that has not run for it yet |
 | DELETE /api/pictures/{id} | | 204 |
 | DELETE /api/pictures | | 204 (removes all) |
-| PATCH /api/settings | Partial\<Settings> | `{pictures, defaults}`: changes these fields on every picture and in the defaults for new ones |
+| PATCH /api/settings | `{kind, ids, settings: Partial<...>}` | `{pictures, defaults}`: changes these fields on the named pictures of that kind, and in the defaults for new ones |
+| POST /api/pictures/{id}/sticker | | Picture: a new sticker made of this photo, brush work included |
+| GET /api/pictures/{id}/look.webp | query `most` (50 .. 3200, longest side in pixels) | the finished photo (photos only, ready only) |
+| GET /api/pictures/{id}/before.png | | the picture as it came, at most 3200 px (photos) |
 | POST /api/pictures/remove | `{ids: string[]}` | 204. Also cancels: queued or running pictures just go away |
 | POST /api/pictures/{id}/retry | | Picture |
 | GET /api/pictures/{id}/thumb.png | | the picture as added, small (available at once) |
@@ -68,9 +82,9 @@ Stroke {
 | GET /api/pictures/{id}/smart.png | | everything that differs from the background colour, transparent, editor size: what the smart brush brings back (ready only) |
 | GET /api/pictures/{id}/strokes | | `{strokes: Stroke[]}` |
 | PUT /api/pictures/{id}/strokes | `{strokes: Stroke[]}` (the whole list, replaces the saved one; `[]` undoes all) | Picture (takes about two seconds) |
-| GET /api/pictures/{id}/download | | full-size PNG, 300 dpi, attachment |
+| GET /api/pictures/{id}/download | | full-size PNG, 300 dpi (photos: PNG or JPG), attachment |
 | GET /api/pictures/{id}/cut.svg | | the cut line, same size as the PNG, attachment |
-| GET /api/download.zip | query `svg=true`, `ids=a,b` (both optional) | zip of the ready pictures, with cut lines if asked |
+| GET /api/download.zip | query `kind` (default sticker), `svg=true`, `ids=a,b` (all optional) | zip of the ready pictures, with cut lines if asked |
 | GET /api/pictures/{id}/sticker.png | query `size` (inches) | the finished sticker at that size, for the sheet editor |
 | GET /api/sheets | | `{sheets: [{id, name, pages, count, revision, pictures}]}` |
 | POST /api/sheets | `{ids: string[], paper}` | Sheet: new, arranged at 3 in |

@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .engine import Engine
 from .imaging import DPI, MAX_IN, cut_line
 from .sheet import MOST, Sheets, drawn
-from .studio import Picture, Refused, Studio, png_bytes
+from .studio import VIEW, Picture, Refused, Studio, png_bytes
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 MAX_FILE = 60 * 1024 * 1024
@@ -35,9 +35,19 @@ class Settings(BaseModel):
     paper: Literal["letter", "a4"]
 
 
-def merged(old: dict, change: dict) -> dict:
+class PhotoSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quality: Literal[1, 2, 4]
+    background: Literal["keep", "remove", "color"]
+    color: str = Field(pattern=r"^#[0-9a-fA-F]{6}$")
+
+
+Kind = Literal["sticker", "photo"]
+
+
+def merged(kind: str, old: dict, change: dict) -> dict:
     try:
-        return Settings(**{**old, **change}).model_dump()
+        return (PhotoSettings if kind == "photo" else Settings)(**{**old, **change}).model_dump()
     except ValueError as e:
         raise HTTPException(422, "Those settings are not valid.") from e
 
@@ -70,6 +80,11 @@ class Change(BaseModel):
 
 class Ids(BaseModel):
     ids: list[str] = Field(max_length=5000)
+
+
+class ChangeSome(Ids):
+    kind: Kind
+    settings: dict
 
 
 class NewSheet(Ids):
@@ -145,6 +160,12 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
             raise HTTPException(409, "This picture is not ready yet.")
         return p
 
+    def a(kind: str, pid: str) -> Picture:
+        p = ready(pid)
+        if p.kind != kind:
+            raise HTTPException(409, f"This works only for a {kind}.")
+        return p
+
     @app.get("/api/health")
     def health():
         return {"device": engine.device, "ready": engine.ready, "message": engine.message}
@@ -154,7 +175,7 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
         return {"pictures": studio.listing(), "defaults": studio.defaults}
 
     @app.post("/api/pictures")
-    def add(files: list[UploadFile] = File()):
+    def add(files: list[UploadFile] = File(), kind: Kind = "sticker"):
         added, rejected = [], []
         for f in files:
             name = f.filename or "picture"
@@ -162,7 +183,7 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
                 data = f.file.read(MAX_FILE + 1)
                 if len(data) > MAX_FILE:
                     raise Refused("This file is larger than 60 MB.")
-                added.append(studio.add(name, data).public())
+                added.append(studio.add(name, data, kind).public())
             except Refused as e:
                 rejected.append({"name": name, "reason": str(e)})
         return {"pictures": added, "rejected": rejected}
@@ -184,7 +205,7 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
     def change(pid: str, body: Change):
         p = get(pid)
         if body.settings is not None:
-            studio.set_settings(p, merged(p.settings, body.settings))
+            studio.set_settings(p, merged(p.kind, p.settings, body.settings))
         if body.name is not None:
             studio.rename(p, body.name)
         if body.nothing_missing:
@@ -196,9 +217,19 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
         studio.remove([get(pid)])
 
     @app.patch("/api/settings")
-    def everywhere(change: dict):
-        studio.set_all(merged(studio.defaults, change), set(change))
+    def change_some(body: ChangeSome):
+        """The same change for several pictures of one kind. New ones start with it too."""
+        checked = merged(body.kind, studio.defaults[body.kind], body.settings)
+        chosen = [p for i in dict.fromkeys(body.ids) if (p := studio.pictures.get(i)) and p.kind == body.kind]
+        studio.set_some(body.kind, chosen, {k: checked[k] for k in body.settings})
         return pictures()
+
+    @app.post("/api/pictures/{pid}/sticker")
+    def make_sticker(pid: str):
+        p = get(pid)
+        if p.kind != "photo":
+            raise HTTPException(409, "This is a sticker already.")
+        return made(lambda: studio.sticker_of(p)).public()
 
     @app.post("/api/pictures/{pid}/retry")
     def retry(pid: str):
@@ -217,17 +248,31 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
 
     @app.get("/api/pictures/{pid}/preview.png")
     def preview(pid: str):
-        return Response(ready(pid).shown()[0], media_type="image/png", headers=keep)
+        return Response(a("sticker", pid).shown()[0], media_type="image/png", headers=keep)
+
+    @app.get("/api/pictures/{pid}/look.webp")
+    def look(pid: str, most: int = Query(default=600, ge=50, le=VIEW)):
+        """The finished photo, small enough to show."""
+        p = a("photo", pid)
+        return Response(made(lambda: p.look(most)), media_type="image/webp", headers=keep)
+
+    @app.get("/api/pictures/{pid}/before.png")
+    def before(pid: str):
+        view = get(pid).file("input_view.png")
+        return FileResponse(view if view.exists() else get(pid).file("input.png"), headers=keep)
 
     @app.get("/api/pictures/{pid}/sticker.png")
     def sticker(pid: str, size: float = Query(ge=0.5, le=MAX_IN)):
         """The finished sticker at one size, to put on a sheet: the outline keeps its millimetres."""
-        p = ready(pid)
+        p = a("sticker", pid)
         return Response(made(lambda: png_bytes(drawn(p, size, min(200, 1000 / size))[0])), media_type="image/png", headers=keep)
 
     @app.get("/api/pictures/{pid}/{layer}.png")
     def layer(pid: str, layer: Literal["source", "base", "smart"]):
-        return FileResponse(ready(pid).file(f"editor_{layer}.png"), headers=keep)
+        f = ready(pid).file(f"editor_{layer}.png")
+        if not f.exists():
+            raise HTTPException(409, "The background of this photo was not removed.")
+        return FileResponse(f, headers=keep)
 
     @app.get("/api/pictures/{pid}/strokes")
     def strokes(pid: str):
@@ -236,6 +281,8 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
     @app.put("/api/pictures/{pid}/strokes")
     def paint(pid: str, body: Strokes):
         p = ready(pid)
+        if p.kind == "photo" and not p.facts.get("cut"):
+            raise HTTPException(409, "The background of this photo was not removed.")
         studio.set_strokes(p, [s.model_dump() for s in body.strokes])
         return p.public()
 
@@ -246,17 +293,17 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
 
     @app.get("/api/pictures/{pid}/cut.svg")
     def cut(pid: str):
-        p = ready(pid)
+        p = a("sticker", pid)
         return sent(*made(lambda: p.files(svg=True, png=False))[0])
 
     @app.get("/api/download.zip")
-    def download_all(svg: bool = False, ids: str | None = None):
+    def download_all(kind: Kind = "sticker", svg: bool = False, ids: str | None = None):
         wanted = set(ids.split(",")) if ids else None
         chosen = [p for p in studio.pictures.values()
-                  if p.status == "ready" and p.facts.get("content") and (wanted is None or p.id in wanted)]
+                  if p.kind == kind and p.status == "ready" and (kind == "photo" or p.facts.get("content")) and (wanted is None or p.id in wanted)]
         if not chosen:
             raise HTTPException(409, "No picture is ready yet.")
-        return zipped("stickers.zip", studio, [lambda p=p: p.files(svg) for p in chosen])
+        return zipped(f"{kind}s.zip", studio, [lambda p=p: p.files(svg) for p in chosen])
 
     # ---------- sticker sheets ----------
 
@@ -347,7 +394,7 @@ def made(job):
 
 
 def sent(name: str, data: bytes) -> Response:
-    kind = "image/svg+xml" if name.endswith(".svg") else "image/png"
+    kind = {"svg": "image/svg+xml", "jpg": "image/jpeg"}.get(name.rsplit(".", 1)[-1], "image/png")
     return Response(data, media_type=kind, headers={"Content-Disposition": attachment(name)})
 
 

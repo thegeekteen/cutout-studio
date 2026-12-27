@@ -8,15 +8,25 @@ export interface Settings {
   paper: 'letter' | 'a4'
 }
 
-export interface Picture {
+export interface PhotoSettings {
+  quality: 1 | 2 | 4 // how many times larger; 1 = as it came
+  background: 'keep' | 'remove' | 'color'
+  color: string
+}
+
+export type Kind = 'sticker' | 'photo'
+export type Change = Partial<Settings> | Partial<PhotoSettings>
+
+interface Any {
   id: string
   name: string
   status: 'queued' | 'processing' | 'ready' | 'failed'
   step: 'enlarging' | 'removing_background' | 'cleaning_edges' | null
   progress: number
   error: string | null
-  settings: Settings
   revision: number
+  fresh: boolean // never been ready yet
+  input: [number, number] // pixels, as it came
   width_in: number | null
   height_in: number | null
   pieces: number | null
@@ -27,6 +37,17 @@ export interface Picture {
   plain_background: boolean
   strokes_count: number
 }
+export interface Sticker extends Any {
+  kind: 'sticker'
+  settings: Settings
+}
+export interface Photo extends Any {
+  kind: 'photo'
+  settings: PhotoSettings
+  output: [number, number]
+  see_through: boolean
+}
+export type Picture = Sticker | Photo
 
 export type Box = [number, number, number, number]
 
@@ -81,7 +102,7 @@ export interface Health {
 
 export interface Listing {
   pictures: Picture[]
-  defaults: Settings
+  defaults: { sticker: Settings; photo: PhotoSettings }
 }
 
 async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
@@ -107,13 +128,14 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
 export const api = {
   health: () => call<Health>('GET', '/health'),
   list: () => call<Listing>('GET', '/pictures'),
-  add(file: File) {
+  add(file: File, kind: Kind) {
     const form = new FormData()
     form.append('files', file)
-    return call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('POST', '/pictures', form)
+    return call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('POST', `/pictures?kind=${kind}`, form)
   },
-  change: (id: string, body: { settings?: Partial<Settings>; name?: string; nothing_missing?: true }) => call<Picture>('PATCH', `/pictures/${id}`, body),
-  changeAll: (settings: Partial<Settings>) => call<Listing>('PATCH', '/settings', settings),
+  change: (id: string, body: { settings?: Change; name?: string; nothing_missing?: true }) => call<Picture>('PATCH', `/pictures/${id}`, body),
+  changeSome: (kind: Kind, ids: string[], settings: Change) => call<Listing>('PATCH', '/settings', { kind, ids, settings }),
+  makeSticker: (id: string) => call<Picture>('POST', `/pictures/${id}/sticker`),
   remove: (ids: string[]) => call<void>('POST', '/pictures/remove', { ids }),
   sheets: () => call<{ sheets: SheetBrief[] }>('GET', '/sheets'),
   sheet: (id: string) => call<Sheet>('GET', `/sheets/${id}`),
@@ -129,3 +151,5 @@ export const api = {
 
 export const image = (p: Picture, kind: 'thumb' | 'preview' | 'source' | 'base' | 'smart') =>
   `/api/pictures/${p.id}/${kind}.png?v=${p.revision}`
+/** A finished photo, at most this many pixels long. */
+export const look = (p: Picture, most: number) => `/api/pictures/${p.id}/look.webp?most=${most}&v=${p.revision}`

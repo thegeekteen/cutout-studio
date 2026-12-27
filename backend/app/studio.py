@@ -25,9 +25,15 @@ BIG_ENOUGH = 2000    # already this large: no need for the model
 EDITOR = 1500        # long side of the pictures the brush works on
 PREVIEW = 1000
 KINDS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
+PHOTO_MOST = 50_000_000    # pixels an improved photo may have
+PHOTO_LARGE = 25_000_000   # a photo of this many pixels is not improved any further
+VIEW = 3200                # long side of what the page shows of a photo
 DEFAULTS = {
-    "outline": True, "outline_mm": 5.0, "color": "#ffffff", "smooth": 50, "fill_holes": True,
-    "size_in": None, "paper": "letter",
+    "sticker": {
+        "outline": True, "outline_mm": 5.0, "color": "#ffffff", "smooth": 50, "fill_holes": True,
+        "size_in": None, "paper": "letter",
+    },
+    "photo": {"quality": 4, "background": "keep", "color": "#ffffff"},
 }
 
 
@@ -47,16 +53,18 @@ def clean_name(name: str) -> str:
 
 
 class Picture:
-    KEEP = ("id", "name", "added", "status", "error", "settings", "strokes", "revision", "facts")
+    """A sticker, or a photo: that one only gets a better quality, another background, or both."""
+    KEEP = ("id", "kind", "name", "added", "status", "error", "settings", "strokes", "revision", "facts")
 
     def __init__(self, folder: Path, **data):
         self.folder = folder
+        self.kind: str = data.get("kind", "sticker")
         self.id: str = data["id"]
         self.name: str = data["name"]
         self.added: float = data["added"]
         self.status: str = data.get("status", "queued")
         self.error: str | None = data.get("error")
-        self.settings: dict = {**DEFAULTS, **data["settings"]}
+        self.settings: dict = {**DEFAULTS[self.kind], **data["settings"]}
         self.strokes: list = data.get("strokes", [])
         self.revision: int = data.get("revision", 0)
         self.facts: dict = data.get("facts", {})  # sizes in px, own transparency, missing parts
@@ -102,7 +110,68 @@ class Picture:
             art.load()
         return im.render(art, f.drawn, settings, dpi * f.zoom)[0], f.size
 
+    # ---------- photos ----------
+
+    def grown(self, quality: int) -> tuple[int, int]:
+        """The photo's size in pixels at 1, 2 or 4 times, within the limits."""
+        w, h = self.facts["input"]
+        k = 1.0 if w * h > PHOTO_LARGE else min(quality, (PHOTO_MOST / (w * h)) ** 0.5)
+        return round(w * k), round(h * k)
+
+    def wants_large(self) -> bool:
+        return self.settings["quality"] > 1 and self.grown(4) != tuple(self.facts["input"])
+
+    def wants_cut(self) -> bool:
+        """A picture that came with a see-through background keeps it, also when only its quality changes."""
+        return self.settings["background"] != "keep" or self.facts["own_alpha"]
+
+    def lacks(self) -> bool:
+        """Does this photo need one of the models for what is asked of it now?"""
+        return self.kind == "photo" and (
+            self.wants_large() and not self.facts.get("large") or self.wants_cut() and not self.facts.get("cut"))
+
+    def see_through(self) -> bool:
+        return self.wants_cut() and self.settings["background"] != "color"
+
+    def photo(self, most: int | None = None) -> Image.Image:
+        """The finished photo, or a smaller one for looking at."""
+        with self.lock:
+            if self.deleted:
+                raise Refused("That picture is gone.")
+            s = dict(self.settings)
+            w, h = self.grown(s["quality"])
+            k = min(most / max(w, h), 1) if most else 1
+            size = max(round(w * k), 1), max(round(h * k), 1)
+            name = "large" if self.wants_large() else "input"
+            view = self.file(f"{name}_view.png")
+            out = Image.open(view if most and view.exists() else self.file(f"{name}.png")).convert("RGB")
+            art = Image.open(self.file("art.png")).convert("RGBA") if self.wants_cut() else None
+        out = out if out.size == size else out.resize(size, Image.LANCZOS, reducing_gap=3)
+        if art is None:
+            return out
+        art = np.asarray(art if art.size == size else art.resize(size, Image.LANCZOS))
+        # the edge has its own colours, without the old background; everywhere else the photo is sharper
+        rgb = np.where(art[..., 3:] < 250, art[..., :3], np.asarray(out))
+        if self.see_through():
+            return Image.fromarray(np.dstack([rgb, art[..., 3]]))
+        a = art[..., 3:].astype(np.float32) / 255
+        back = np.float32([int(s["color"][i:i + 2], 16) for i in (1, 3, 5)])
+        return Image.fromarray((rgb * a + back * (1 - a)).round().astype(np.uint8))
+
+    def look(self, most: int) -> bytes:
+        b = BytesIO()
+        self.photo(most).save(b, "WEBP", quality=90, method=1)
+        return b.getvalue()
+
+    # ---------- for the user ----------
+
     def files(self, svg: bool = False, png: bool = True) -> list[tuple[str, bytes]]:
+        if self.kind == "photo":
+            out, b = self.photo(), BytesIO()
+            if out.mode == "RGBA":
+                return [(f"{self.name}.png", png_bytes(out, level=4 if out.width * out.height < 12_000_000 else 1))]
+            out.save(b, "JPEG", quality=95, subsampling=0)
+            return [(f"{self.name}.jpg", b.getvalue())]
         out, _ = self.drawing()
         made = [(f"{self.name}.png", png_bytes(out, level=4, dpi=(im.DPI, im.DPI)))] if png else []
         if svg:
@@ -111,19 +180,25 @@ class Picture:
 
     def public(self) -> dict:
         ready = self.status == "ready"
-        _, pieces, finish = self.shown() if ready else (None, None, None)
+        photo = self.kind == "photo"
+        _, pieces, finish = self.shown() if ready and not photo else (None, None, None)
         size = finish.size if finish else None
+        editable = ready and (not photo or self.wants_cut())
         return {
-            "id": self.id, "name": self.name, "status": self.status, "step": self.step,
+            "id": self.id, "kind": self.kind, "name": self.name, "status": self.status, "step": self.step,
             "progress": round(self.progress, 3), "error": self.error, "settings": self.settings,
             "revision": self.revision,
+            "fresh": self.status != "ready" and not self.facts.get("done"),
+            "input": self.facts["input"],
+            "output": list(self.grown(self.settings["quality"])) if photo else None,
+            "see_through": self.see_through() if photo else True,
             "width_in": round(size[0], 3) if size else None,
             "height_in": round(size[1], 3) if size else None,
             "pieces": pieces,
             "fits_page": im.fits(*size, self.settings["paper"]) if size else None,
-            "editor_width": self.facts.get("editor", [None])[0] if ready else None,
-            "editor_height": self.facts.get("editor", [None, None])[1] if ready else None,
-            "missing": self.facts.get("missing", []) if ready else [],
+            "editor_width": self.facts.get("editor", [None])[0] if editable else None,
+            "editor_height": self.facts.get("editor", [None, None])[1] if editable else None,
+            "missing": self.facts.get("missing", []) if editable else [],
             "plain_background": self.facts.get("plain", False),
             "strokes_count": len(self.strokes),
         }
@@ -144,10 +219,10 @@ class Studio:
     def __init__(self, root: Path, engine: Engine):
         self.root, self.engine = root / "pictures", engine
         self.root.mkdir(parents=True, exist_ok=True)
-        self.defaults_file = root / "defaults.json"
-        self.defaults = dict(DEFAULTS)
-        if self.defaults_file.exists():
-            self.defaults |= json.loads(self.defaults_file.read_text())
+        # what new pictures start with: the settings used last
+        self.defaults_file = {"sticker": root / "defaults.json", "photo": root / "defaults_photo.json"}
+        self.defaults = {kind: {**d, **(json.loads(f.read_text()) if (f := self.defaults_file[kind]).exists() else {})}
+                         for kind, d in DEFAULTS.items()}
         self.pictures: dict[str, Picture] = {}
         self.wake = threading.Condition()
         self.closing = False
@@ -186,11 +261,11 @@ class Studio:
 
     # ---------- adding and removing ----------
 
-    def add(self, filename: str, data: bytes) -> Picture:
+    def add(self, filename: str, data: bytes, kind: str = "sticker") -> Picture:
         try:
             src = Image.open(BytesIO(data))
-            kind = src.format
-            if kind not in KINDS:
+            format = src.format
+            if format not in KINDS:
                 raise Refused("Only JPG, PNG and WebP pictures work here.")
             src.load()
             src = ImageOps.exif_transpose(src)
@@ -205,29 +280,61 @@ class Studio:
         pid = uuid.uuid4().hex[:12]
         folder = self.root / pid
         folder.mkdir()
-        (folder / f"original{KINDS[kind]}").write_bytes(data)
+        (folder / f"original{KINDS[format]}").write_bytes(data)
 
         rgba = src.convert("RGBA")
         alpha = np.asarray(rgba.getchannel("A"))
         own = bool((alpha < 10).mean() > 0.01 and (alpha > 200).any())
         flat = Image.new("RGBA", rgba.size, "white")
         flat.alpha_composite(rgba)
-        flat.convert("RGB").save(folder / "input.png", compress_level=1)
+        flat = flat.convert("RGB")
+        flat.save(folder / "input.png", compress_level=1)
+        if kind == "photo":
+            self._view(flat, folder / "input_view.png")
         if own:
             rgba.getchannel("A").save(folder / "input_alpha.png")
         rgba.thumbnail((500, 500))
         rgba.save(folder / "thumb.png")
 
-        p = Picture(folder, id=pid, name=self._free_name(clean_name(Path(filename).stem)), added=time.time(),
-                    settings=dict(self.defaults), facts={"own_alpha": own, "input": list(src.size)})
+        return self._queue(Picture(
+            folder, id=pid, kind=kind, name=self._free_name(clean_name(Path(filename).stem), kind), added=time.time(),
+            settings=dict(self.defaults[kind]), facts={"own_alpha": own, "input": list(src.size)}))
+
+    def sticker_of(self, photo: Picture) -> Picture:
+        """A sticker of the same picture. The photo stays, and what is already done for it is used again."""
+        pid = uuid.uuid4().hex[:12]
+        folder = self.root / pid
+        with photo.lock:
+            if photo.deleted:
+                raise Refused("That picture is gone.")
+            folder.mkdir()
+            names = ["input.png", "input_alpha.png", "thumb.png"] + ["large.png"] * bool(photo.facts.get("large"))
+            for f in [*photo.folder.glob("original.*"), *map(photo.file, names)]:
+                if f.exists():
+                    shutil.copyfile(f, folder / f.name)
+            # both brush editors are EDITOR pixels long, so the strokes fit
+            p = Picture(folder, id=pid, name=self._free_name(photo.name, "sticker"), added=time.time(),
+                        settings=dict(self.defaults["sticker"]), strokes=list(photo.strokes),
+                        facts={k: photo.facts[k] for k in ("own_alpha", "input")})
+        return self._queue(p)
+
+    def _queue(self, p: Picture) -> Picture:
         p.save()
         with self.wake:
-            self.pictures[pid] = p
+            self.pictures[p.id] = p
             self.wake.notify_all()
         return p
 
-    def _free_name(self, name: str, but: Picture | None = None) -> str:
-        taken = {p.name.lower() for p in self.pictures.values() if p is not but}
+    @staticmethod
+    def _view(i: Image.Image, path: Path):
+        """A smaller copy of a large picture, so that looking at it is quick."""
+        if max(i.size) > VIEW:
+            i = i.copy()
+            i.thumbnail((VIEW, VIEW), Image.LANCZOS)
+            i.save(path, compress_level=1)
+
+    def _free_name(self, name: str, kind: str, but: Picture | None = None) -> str:
+        taken = {p.name.lower() for p in self.pictures.values() if p is not but and p.kind == kind}
         free, n = name, 2
         while free.lower() in taken:
             free, n = f"{name} ({n})", n + 1
@@ -252,7 +359,7 @@ class Studio:
     # ---------- changing ----------
 
     def rename(self, p: Picture, name: str):
-        p.name = self._free_name(clean_name(name), but=p)
+        p.name = self._free_name(clean_name(name), p.kind, but=p)
         p.save()
 
     def nothing_missing(self, p: Picture):
@@ -262,17 +369,23 @@ class Studio:
 
     def set_settings(self, p: Picture, settings: dict):
         with p.lock:
-            if settings != p.settings:
-                p.settings = settings
-                p.revision += 1
-                p.save()
+            if settings == p.settings:
+                return
+            p.settings = settings
+            p.revision += 1
+        if p.kind == "photo":
+            with self.wake:  # never while holding p.lock
+                if p.status in ("ready", "failed"):
+                    p.status, p.error = "queued" if p.lacks() else "ready", None
+                    self.wake.notify_all()
+        p.save()
 
-    def set_all(self, settings: dict, changed: set[str]):
-        """Only the changed settings, so a size given to one picture survives a new colour for all."""
-        self.defaults = settings
-        save_json(self.defaults_file, settings)
-        for p in list(self.pictures.values()):
-            self.set_settings(p, {**p.settings, **{k: settings[k] for k in changed}})
+    def set_some(self, kind: str, pictures: list[Picture], change: dict):
+        """Only the changed settings, so a size given to one picture survives a new colour for several."""
+        self.defaults[kind] = {**self.defaults[kind], **change}
+        save_json(self.defaults_file[kind], self.defaults[kind])
+        for p in pictures:
+            self.set_settings(p, {**p.settings, **change})
 
     def set_strokes(self, p: Picture, strokes: list[dict]):
         with p.lock:
@@ -317,13 +430,16 @@ class Studio:
 
     def _finish_up(self, p: Picture):
         if self._attempt(p, self._clean_up):
+            p.facts["done"] = True
             self._settle(p, "ready")
 
-    @staticmethod
-    def _settle(p: Picture, status: str, error: str | None = None):
-        p.step, p.progress = None, 0.0
-        p.revision += 1
-        p.status, p.error = status, error
+    def _settle(self, p: Picture, status: str, error: str | None = None):
+        with self.wake:
+            p.step, p.progress = None, 0.0
+            p.revision += 1
+            # the settings of a photo may have changed meanwhile, and ask for more
+            p.status, p.error = "queued" if status == "ready" and p.lacks() else status, error
+            self.wake.notify_all()
         p.save()
 
     def _waiting(self) -> Picture | None:
@@ -342,28 +458,61 @@ class Studio:
         k = MASTER / max(p.facts["input"])
         return [max(round(v * k), 1) for v in p.facts["input"]]
 
+    def _photo_models(self, p: Picture):
+        if p.wants_large() and not p.facts.get("large"):
+            report = self._at(p, "enlarging", 0.02, 0.7)
+            self.engine.run("upscale", p.file("input.png"), p.file("large.png"), report, lambda: p.deleted, size=p.grown(4))
+            with Image.open(p.file("large.png")) as i:
+                self._view(i, p.file("large_view.png"))
+            p.facts["large"] = True
+        if p.wants_cut() and not p.facts.get("cut"):
+            self._at(p, "removing_background", 0.7, 0.8)
+            # one size for the cutout, whatever the quality: the brush strokes keep fitting
+            w, h = p.facts["input"]
+            k = min(max(max(w, h), EDITOR), MASTER) / max(w, h)
+            size = max(round(w * k), 1), max(round(h * k), 1)
+            with Image.open(p.file("large.png" if p.facts.get("large") else "input.png")) as i:
+                i.convert("RGB").resize(size, Image.LANCZOS).save(p.file("big.png"), compress_level=1)
+            self._mask(p, size)
+            self._at(p, "cleaning_edges", 0.8, 1)
+
+    def _mask(self, p: Picture, size):
+        if p.facts["own_alpha"]:
+            with Image.open(p.file("input_alpha.png")) as i:
+                i.resize(size, Image.BICUBIC).save(p.file("mask.png"), compress_level=1)
+        else:
+            self.engine.run("mask", p.file("big.png"), p.file("mask.png"), cancelled=lambda: p.deleted)
+
     def _use_models(self, p: Picture):
+        if p.kind == "photo":
+            return self._photo_models(p)
         w, h = p.facts["input"]
         size = self._size(p)
         report = self._at(p, "enlarging", 0.02, 0.6)
-        if max(w, h) >= BIG_ENOUGH:
+        if p.file("large.png").exists():  # made of a photo that was enlarged already
+            with Image.open(p.file("large.png")) as i:
+                i.convert("RGB").resize(size, Image.LANCZOS).save(p.file("big.png"), compress_level=1)
+        elif max(w, h) >= BIG_ENOUGH:
             with Image.open(p.file("input.png")) as i:
                 i.resize(size, Image.LANCZOS).save(p.file("big.png"), compress_level=1)
         else:
             self.engine.run("upscale", p.file("input.png"), p.file("big.png"), report, lambda: p.deleted, size=size)
 
         self._at(p, "removing_background", 0.6, 0.7)
-        if p.facts["own_alpha"]:
-            with Image.open(p.file("input_alpha.png")) as i:
-                i.resize(size, Image.BICUBIC).save(p.file("mask.png"), compress_level=1)
-        else:
-            self.engine.run("mask", p.file("big.png"), p.file("mask.png"), cancelled=lambda: p.deleted)
+        self._mask(p, size)
         self._at(p, "cleaning_edges", 0.7, 1)
 
     def _clean_up(self, p: Picture):
-        size = self._size(p)
+        photo = p.kind == "photo"
+        if photo and (p.facts.get("cut") or not p.wants_cut() or not p.file("mask.png").exists()):
+            return
         rgb = np.asarray(Image.open(p.file("big.png")).convert("RGB"))
-        a = im.drop_specks(im.crisp(np.asarray(Image.open(p.file("mask.png"))) / 255))
+        size = [rgb.shape[1], rgb.shape[0]]
+        a = np.asarray(Image.open(p.file("mask.png"))) / 255
+        if not photo:
+            a = im.crisp(a)  # the blade needs a hard edge
+        if not (photo and p.facts["own_alpha"]):
+            a = im.drop_specks(a)
         if not (a > 0.5).any():
             log.warning("%s: no subject found", p.name)
         colours = im.by_colour(rgb, a)
@@ -380,6 +529,9 @@ class Studio:
                 [[round(v * ed[0] / size[0], 1) for v in box] for box in im.missing_parts(a, colours)],
             }
             self._cut(p, base)
+            p.facts["cut"] = True
+        if not photo:
+            p.file("large.png").unlink(missing_ok=True)
 
     def _save(self, p: Picture, **pictures: tuple[np.ndarray, tuple[int, int] | None]):
         """Several files at the same time, each at its own size."""
@@ -397,6 +549,8 @@ class Studio:
             rgb = np.asarray(Image.open(p.file("big.png")).convert("RGB"))
             smart = _rgba(p.file("smart.png"))[..., 3].astype(np.float32) / 255
             base = im.apply_strokes(rgb, base, smart, p.strokes, p.facts["master"][0] / p.facts["editor"][0])
+        if p.kind == "photo":
+            return self._save(p, art=(base, None))
         box = im.content_box(base[..., 3])
         if box is None:
             p.facts["content"] = None

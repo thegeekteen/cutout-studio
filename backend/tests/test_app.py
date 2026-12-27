@@ -53,6 +53,7 @@ def picture(kind="JPEG", mode="RGB", size=(300, 400)):
 def small(monkeypatch):
     monkeypatch.setattr(st, "MASTER", 800)
     monkeypatch.setattr(st, "BIG_ENOUGH", 700)
+    monkeypatch.setattr(st, "EDITOR", 800)
 
 
 @pytest.fixture
@@ -66,8 +67,8 @@ def web(tmp_path, engine):
         yield c
 
 
-def add(web, *files):
-    r = web.post("/api/pictures", files=[("files", f) for f in files])
+def add(web, *files, kind="sticker"):
+    r = web.post(f"/api/pictures?kind={kind}", files=[("files", f) for f in files])
     assert r.status_code == 200
     return r.json()
 
@@ -129,16 +130,20 @@ def test_erasing_everything_is_not_a_crash(web):
     assert web.get(f"{url}/download").status_code == 409
 
 
-def test_settings_for_all_and_zip(web):
+def test_settings_for_several_and_zip(web):
     ids = [p["id"] for p in add(web, ("hero.jpg", picture()), ("hero.jpg", picture()), ("Ünï.jpg", picture()))["pictures"]]
     for i in ids:
         wait(web, i)
     web.patch(f"/api/pictures/{ids[1]}", json={"settings": {"outline_mm": 2}})
-    s = web.get("/api/pictures").json()["defaults"] | {"size_in": 2, "color": "#ff0000"}
-    got = web.patch("/api/settings", json={"size_in": 2, "color": "#ff0000"}).json()
+    s = web.get("/api/pictures").json()["defaults"]["sticker"] | {"size_in": 2, "color": "#ff0000"}
+    some = lambda ids, change: web.patch("/api/settings", json={"kind": "sticker", "ids": ids, "settings": change})
+    got = some(ids, {"size_in": 2, "color": "#ff0000"}).json()
     assert [p["settings"]["outline_mm"] for p in got["pictures"]] == [5, 2, 5]  # its own thickness stays
-    assert web.patch("/api/settings", json={"color": "red"}).status_code == 422
-    assert {p["settings"]["color"] for p in got["pictures"]} == {"#ff0000"} and got["defaults"] == s
+    assert some(ids, {"color": "red"}).status_code == 422
+    assert {p["settings"]["color"] for p in got["pictures"]} == {"#ff0000"} and got["defaults"]["sticker"] == s
+    got = some(ids[2:], {"smooth": 0}).json()     # the others are left alone
+    assert [p["settings"]["smooth"] for p in got["pictures"]] == [50, 50, 0]
+    some(ids[2:], {"smooth": 50})
     r = web.get("/api/download.zip")
     z = zipfile.ZipFile(io.BytesIO(r.content))
     assert z.testzip() is None
@@ -356,3 +361,115 @@ def test_failure_while_finishing_is_shown_and_can_be_retried(web, monkeypatch):
     monkeypatch.setattr(st.im, "by_colour", real)
     assert web.post(f"/api/pictures/{pid}/retry").status_code == 200
     wait(web, pid)
+
+
+# ---------- photos ----------
+
+def photo(web, data=None, name="cat.jpg", **settings):
+    if settings:
+        web.patch("/api/settings", json={"kind": "photo", "ids": [], "settings": settings})
+    return wait(web, add(web, (name, data or picture()), kind="photo")["pictures"][0]["id"])
+
+
+def test_photo_is_only_improved(web, engine):
+    p = photo(web)
+    assert engine.jobs == ["upscale"]
+    assert (p["kind"], p["input"], p["output"], p["see_through"], p["editor_width"]) == ("photo", [300, 400], [1200, 1600], False, None)
+    url = f"/api/pictures/{p['id']}"
+    r = web.get(f"{url}/download")
+    assert opened(r).format == "JPEG" and opened(r).size == (1200, 1600) and 'filename="cat.jpg"' in r.headers["content-disposition"]
+    assert opened(web.get(f"{url}/look.webp?most=400")).size == (300, 400)
+    assert opened(web.get(f"{url}/before.png")).size == (300, 400)
+    for path in ("preview.png", "sticker.png?size=3", "cut.svg", "base.png"):
+        assert web.get(f"{url}/{path}").status_code == 409
+    assert web.post("/api/sheets", json={"ids": [p["id"]]}).status_code == 409
+    # half the size needs no model, and neither does going back to the original
+    for quality, size in ((2, (600, 800)), (1, (300, 400))):
+        assert web.patch(url, json={"settings": {"quality": quality}}).json()["status"] == "ready"
+        assert opened(web.get(f"{url}/download")).size == size
+    assert engine.jobs == ["upscale"]
+
+
+def test_photo_background_is_done_only_when_asked(web, engine):
+    p = photo(web, quality=1)
+    url = f"/api/pictures/{p['id']}"
+    assert engine.jobs == []
+    assert web.patch(url, json={"settings": {"background": "remove"}}).json()["status"] != "ready"
+    p = wait(web, p["id"])
+    assert engine.jobs == ["mask"] and p["see_through"] and not p["fresh"] and max(p["editor_width"], p["editor_height"]) == 800
+    out = opened(web.get(f"{url}/download"))
+    assert out.format == "PNG" and out.size == (300, 400) and out.getpixel((5, 5))[3] == 0
+    assert out.getpixel((150, 200)) == pytest.approx((200, 20, 20, 255), abs=6)
+    # a colour is only paint; more quality later keeps the brush work
+    box = {"mode": "erase", "box": [0, 0, 5000, 400]}
+    assert web.put(f"{url}/strokes", json={"strokes": [box]}).status_code == 200
+    web.patch(url, json={"settings": {"background": "color", "color": "#0000ff", "quality": 2}})
+    wait(web, p["id"])
+    assert engine.jobs == ["mask", "upscale"]
+    out = opened(web.get(f"{url}/download"))
+    assert out.format == "JPEG" and out.size == (600, 800)
+    assert out.getpixel((300, 200)) == pytest.approx((0, 0, 255), abs=6)
+    assert out.getpixel((300, 600)) == pytest.approx((200, 20, 20), abs=6)
+
+
+def test_improved_logo_stays_see_through(web, engine):
+    im = Image.new("RGBA", (200, 100), (0, 0, 0, 0))
+    im.paste((0, 90, 200, 255), (40, 20, 160, 80))
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    p = photo(web, b.getvalue(), "logo.png")
+    assert engine.jobs == ["upscale"] and p["see_through"]
+    out = opened(web.get(f"/api/pictures/{p['id']}/download"))
+    assert out.size == (800, 400) and out.getpixel((3, 3))[3] == 0 and out.getpixel((400, 200)) == pytest.approx((0, 90, 200, 255), abs=3)
+
+
+def test_very_large_photo_stays_within_the_limits(web, engine, monkeypatch):
+    monkeypatch.setattr(st, "PHOTO_MOST", 700 * 700)
+    p = photo(web)
+    assert p["output"] == [606, 808]                # as far as the limit goes, not four times
+    monkeypatch.setattr(st, "PHOTO_LARGE", 100 * 100)
+    engine.jobs.clear()
+    assert photo(web, name="b.jpg")["output"] == [300, 400] and engine.jobs == []
+
+
+def test_sticker_made_of_a_photo(web, engine):
+    p = photo(web, background="remove")
+    url = f"/api/pictures/{p['id']}"
+    web.put(f"{url}/strokes", json={"strokes": [{"mode": "erase", "box": [0, 0, 5000, 400]}]})
+    engine.jobs.clear()
+    s = web.post(f"{url}/sticker").json()
+    assert (s["kind"], s["name"]) == ("sticker", "cat")
+    s = wait(web, s["id"])
+    assert engine.jobs == ["mask"] and s["strokes_count"] == 1     # not enlarged again
+    assert s["width_in"] / s["height_in"] > 0.8                    # the erased half is gone here too
+    assert web.post(f"/api/pictures/{s['id']}/sticker").status_code == 409
+    web.delete(url)
+    assert web.get(f"/api/pictures/{s['id']}/download").status_code == 200
+
+
+def test_photos_and_stickers_keep_apart(web, tmp_path, engine):
+    a = wait(web, add(web, ("a.jpg", picture()))["pictures"][0]["id"])
+    b = photo(web, name="a.jpg", quality=2)
+    assert a["name"] == b["name"] == "a"
+    both = [a["id"], b["id"]]
+    web.patch("/api/settings", json={"kind": "photo", "ids": both, "settings": {"color": "#00ff00"}})
+    now = {p["id"]: p["settings"]["color"] for p in web.get("/api/pictures").json()["pictures"]}
+    assert now == {a["id"]: "#ffffff", b["id"]: "#00ff00"}
+    for kind, name in (("sticker", "a.png"), ("photo", "a.jpg")):
+        z = zipfile.ZipFile(io.BytesIO(web.get(f"/api/download.zip?kind={kind}").content))
+        assert z.namelist() == [name]
+    assert web.patch(f"/api/pictures/{b['id']}", json={"settings": {"outline": True}}).status_code == 422
+    with TestClient(create_app(tmp_path, engine), base_url="http://localhost:8700") as again:
+        got = again.get("/api/pictures").json()
+        assert [p["kind"] for p in got["pictures"]] == ["sticker", "photo"]
+        assert got["defaults"]["photo"] == {"quality": 2, "background": "keep", "color": "#00ff00"}
+
+
+def test_photo_settings_changed_while_it_is_worked_on(web, engine):
+    engine.gate.clear()
+    pid = add(web, ("a.jpg", picture()), kind="photo")["pictures"][0]["id"]
+    assert wait(web, pid, "processing")["fresh"]
+    web.patch(f"/api/pictures/{pid}", json={"settings": {"background": "remove"}})
+    engine.gate.set()
+    p = wait(web, pid)
+    assert engine.jobs == ["upscale", "mask"] and p["editor_width"]

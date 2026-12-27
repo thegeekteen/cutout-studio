@@ -13,7 +13,7 @@ from PIL import Image
 MODELS = os.environ.get("CUTOUT_MODELS", "/data/models")
 # Largest tile side, and how far a tile looks past the part of it that is used. With less than 32 the
 # borders come out measurably different from a picture done in one piece. A processor is quicker with small tiles.
-TILES = {"cuda": (512, 48), "cpu": (288, 32)}
+TILES = {"cuda": (768, 48), "cpu": (288, 32)}
 
 
 def cuts(length: int, most: int, pad: int) -> tuple[int, list[tuple[int, int, int]]]:

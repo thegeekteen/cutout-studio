@@ -21,7 +21,7 @@ watch(question, async (q) => {
       <p>{{ question.text }}</p>
       <div class="row">
         <button type="button" class="btn grow" @click="answer(false)">{{ question.no }}</button>
-        <button type="submit" class="btn danger grow" autofocus>{{ question.yes }}</button>
+        <button type="submit" class="btn grow" :class="question.calm ? 'main' : 'danger'" autofocus>{{ question.yes }}</button>
       </div>
     </form>
   </dialog>

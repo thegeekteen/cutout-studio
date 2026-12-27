@@ -1,6 +1,6 @@
 # Cutout Studio
 
-Drop in pictures, get back large transparent PNGs with a sticker outline, ready for Cricut Print Then Cut. It runs on this PC only; no picture leaves it.
+Drop in pictures, get back large transparent PNGs with a sticker outline, ready for Cricut Print Then Cut. It also makes ordinary photos sharper and larger, or takes their background away. It runs on this PC only; no picture leaves it.
 
 ## Start
 
@@ -16,10 +16,10 @@ Then open http://localhost:8700. The first start downloads and builds a lot (ove
 
 You need Docker, nothing else. The graphics card part is made for AMD cards in WSL2. Without one it uses the processor.
 
-## Use
+## Stickers
 
 1. **Add pictures.** Drop, paste or choose JPG, PNG or WebP files.
-2. **Set size and outline** for all stickers on the right. Open a sticker to give it its own.
+2. **Set size and outline** on the right, for the pictures that are ticked. New pictures are ticked for you, and start with the settings you used there last. "Mixed" means that the ticked ones differ. Click a picture to open it and change only that one.
 3. **Look for the tags.** "Part may be missing", "Cuts as 3 pieces" and "Too big for Letter" are worth opening.
 4. **Fix the cutout** with the brush. "Bring back, smart" returns only what differs from the background, so you can paint roughly. "Erase an area" takes away everything inside a line you draw, for example to keep only a head.
 5. **Make a sticker sheet** to put several on one page. The stickers are arranged for you by their real shape; after that you can drag, size, turn, duplicate or take them off. Sheets are saved by themselves and stay above your stickers, so you can open and change them later. You get a warning when stickers touch, because they would be cut as one piece.
@@ -29,15 +29,26 @@ You need Docker, nothing else. The graphics card part is made for AMD cards in W
 
 To remove or cancel several pictures, tick them (Shift for a range, Ctrl+A for all). For photos of people, "Smoothness" rounds off the bumps that stray hairs make in the outline.
 
+The size is the longest side, outline included.
+
 **SVG cut lines** are optional: Print Then Cut finds the edge of a PNG by itself. The SVG has the same size as its PNG, so the two line up when centred on each other.
+
+## Photos
+
+The other tab, with its own list. For each photo, or for several ticked ones:
+
+- **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are.
+- **Background:** keep it, remove it, or put a colour there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. Fix the cutout with the same brush.
+
+Open a photo and drag the yellow line to compare before and after; scroll to look closer. "Make a sticker of this" puts a copy in the other tab. See-through photos download as PNG, others as JPG. A small photo takes a few seconds, one of 11 megapixels about 50. Without a graphics card a large photo takes many minutes.
 
 ## Where things are kept
 
 Everything is in the `data/` folder, saved as you work. It survives closing the browser, stopping the app and restarting the PC. Copy the folder to make a backup.
 
-- `data/pictures/`: one folder per picture with the original, the cutout, its settings and brush strokes. Removing a picture deletes its folder.
+- `data/pictures/`: one folder per picture or photo with the original, the cutout, its settings and brush strokes. Removing a picture deletes its folder.
 - `data/sheets/`: one small file per sheet: which sticker sits where. A sheet uses the live stickers, so fixing a cutout also fixes it on every sheet, and removing a picture takes it off.
-- `data/defaults.json`: the settings for new pictures. `data/models/`: the two models.
+- `data/defaults.json` and `defaults_photo.json`: the settings for new pictures. `data/models/`: the two models.
 
 Only small preferences (inches or cm, SVG on or off) are in the browser.
 

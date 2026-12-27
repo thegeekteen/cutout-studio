@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
-import { image, type Picture, type Settings } from '../api'
-import { change, changeAll, question, remove, sizeText, unit, warnings } from '../store'
+import { image, type Sticker } from '../api'
+import { busyField, useCover } from '../dialog'
+import { change, question, remove, sizeText, unit, useForAll, warnings } from '../store'
 import BrushEditor from './BrushEditor.vue'
 import SettingsPanel from './SettingsPanel.vue'
 
-const props = defineProps<{ picture: Picture; many: boolean }>()
+const props = defineProps<{ picture: Sticker; many: boolean }>()
 const emit = defineEmits<{ close: []; step: [number] }>()
 
 const p = computed(() => props.picture)
@@ -22,32 +23,20 @@ const perInch = computed(() => {
 const square = computed(() => (unit.value === 'in' ? perInch.value : perInch.value / 2.54))
 
 const watcher = new ResizeObserver(([e]) => (room.value = { w: e!.contentRect.width, h: e!.contentRect.height }))
-function keys(e: KeyboardEvent) {
-  if (question.value) return
-  if ((e.target as HTMLElement).matches('input:not([type=range],[type=checkbox])')) return
+onMounted(() => watcher.observe(stage.value!))
+onBeforeUnmount(() => watcher.disconnect())
+
+useCover(dialog, (e) => {
+  if (question.value || busyField(e)) return
   if (e.key === 'Escape') emit('close')
   if (tab.value === 'sticker' && !(e.target as HTMLElement).matches('input') && props.many) {
     if (e.key === 'ArrowRight') emit('step', 1)
     if (e.key === 'ArrowLeft') emit('step', -1)
   }
-}
+})
 async function away() {
   if (await remove([p.value])) emit('close')
 }
-let before: Element | null = null
-onMounted(() => {
-  before = document.activeElement
-  dialog.value?.focus()
-  document.body.classList.add('locked')
-  watcher.observe(stage.value!)
-  addEventListener('keydown', keys)
-})
-onBeforeUnmount(() => {
-  document.body.classList.remove('locked')
-  watcher.disconnect()
-  removeEventListener('keydown', keys)
-  if (before instanceof HTMLElement) before.focus({ preventScroll: true })
-})
 </script>
 
 <template>
@@ -87,9 +76,9 @@ onBeforeUnmount(() => {
           Part may be missing. <button type="button" class="link" @click="tab = 'fix'">Have a look</button>
         </p>
       </div>
-      <SettingsPanel :settings="p.settings" @change="(s: Partial<Settings>) => change(p.id, s)" />
+      <SettingsPanel :settings="[p.settings]" :ids="[p.id]" @change="(s, ids) => change(ids[0]!, s)" />
       <div class="foot">
-        <button v-if="many" type="button" class="btn" @click="changeAll({ ...p.settings })">Use these for all stickers</button>
+        <button v-if="many" type="button" class="btn" @click="useForAll(p)">Use these for all stickers</button>
         <a class="btn" :href="`/api/pictures/${p.id}/cut.svg`" download>Download the cut line (SVG)</a>
         <button type="button" class="btn quiet" @click="away">Remove</button>
       </div>
