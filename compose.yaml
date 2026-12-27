@@ -1,0 +1,15 @@
+name: cutout-studio
+services:
+  app:
+    build:
+      context: .
+      target: app
+    image: cutout-studio:cpu
+    user: "${CUTOUT_USER:-1000:1000}"
+    init: true
+    ports: ["127.0.0.1:${CUTOUT_PORT:-8700}:8700"]
+    volumes: ["./data:/data"]
+    mem_limit: 14g
+    memswap_limit: 14g
+    restart: on-failure:3
+    stop_grace_period: 5s
