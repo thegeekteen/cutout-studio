@@ -7,7 +7,8 @@ import { cuts } from './tiles'
 
 export type Device = 'gpu' | 'cpu'
 export type Enlarger = 'small' | 'heavy'
-type Name = Enlarger | 'mask'
+export type Cutter = 'mask' | 'lite' // precise, or with half the memory
+export type Name = Enlarger | Cutter
 
 const PROGRAM = 'ort-wasm-simd-threaded.asyncify.wasm'
 const PAD = { small: 36, heavy: 48 } // how far a tile looks past its own part; the small model sees 34 pixels far
@@ -66,7 +67,7 @@ export class Runner {
       enableCpuMemArena: false, // less memory at the peak
       // The background model on the processor just fits in the 4 GB a page can have: its weights must be
       // widened one by one while it runs, not all of them while it loads.
-      ...(name === 'mask' && this.found.device === 'cpu' && { graphOptimizationLevel: 'disabled', enableMemPattern: false }),
+      ...((name === 'mask' || name === 'lite') && this.found.device === 'cpu' && { graphOptimizationLevel: 'disabled', enableMemPattern: false }),
       logSeverityLevel: 3,
     })
     this.sessions.set(name, made)
@@ -123,8 +124,10 @@ export class Runner {
   }
 
   /** How surely each place belongs to the subject, 0 to 1, always 1024 x 1024. */
-  async mask(p: Pixels): Promise<Float32Array> {
-    const s = await this.session('mask')
+  async mask(name: Cutter, p: Pixels): Promise<Float32Array> {
+    // on the processor, the precise one needs all the memory a page can have
+    if (this.found.device === 'cpu') await this.close()
+    const s = await this.session(name)
     const { data } = resize(p, [MASK, MASK], 'lanczos', true)
     const n = MASK * MASK
     const x = new Float32Array(3 * n)

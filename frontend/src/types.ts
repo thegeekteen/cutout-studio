@@ -1,0 +1,126 @@
+export interface Settings {
+  outline: boolean
+  outline_mm: number
+  color: string
+  smooth: number // 0 = follows every bump, 100 = very round
+  fill_holes: boolean
+  size_in: number | null // null = as large as the page allows
+  paper: 'letter' | 'a4'
+}
+
+export interface PhotoSettings {
+  quality: 1 | 2 | 4 // how many times larger; 1 = as it came
+  background: 'keep' | 'remove' | 'color'
+  color: string
+}
+
+export type Kind = 'sticker' | 'photo'
+export type Change = Partial<Settings> | Partial<PhotoSettings>
+
+export interface Project {
+  id: string
+  name: string
+  stickers: number
+  photos: number
+  sheets: number
+  ready: number
+  busy: number // still being worked on
+  faces: Pick<Picture, 'id' | 'kind' | 'status' | 'revision'>[] // the first few pictures
+}
+
+interface Any {
+  id: string
+  project: string
+  name: string
+  status: 'queued' | 'processing' | 'ready' | 'failed'
+  step: 'enlarging' | 'removing_background' | 'cleaning_edges' | null
+  progress: number
+  error: string | null
+  revision: number
+  fresh: boolean // never been ready yet
+  input: [number, number] // pixels, as it came
+  width_in: number | null
+  height_in: number | null
+  pieces: number | null
+  fits_page: boolean | null
+  editor_width: number | null
+  editor_height: number | null
+  missing: Box[]
+  plain_background: boolean
+  strokes_count: number
+}
+export interface Sticker extends Any {
+  kind: 'sticker'
+  settings: Settings
+}
+export interface Photo extends Any {
+  kind: 'photo'
+  settings: PhotoSettings
+  output: [number, number]
+  see_through: boolean
+}
+export type Picture = Sticker | Photo
+
+export type Box = [number, number, number, number]
+
+export interface Stroke {
+  mode: 'restore' | 'erase'
+  smart: boolean
+  radius: number
+  points: [number, number][]
+  box?: Box | null
+  area?: boolean // the points go around the area
+}
+
+export interface SheetItem {
+  id: string
+  picture: string
+  page: number
+  x: number // middle of the sticker, inches from the top left of the printable area
+  y: number
+  size_in: number
+  angle: number // clockwise
+  w: number // from here on worked out by the server
+  h: number
+  touches: boolean
+  outside: boolean
+  corner: boolean
+}
+
+export interface SheetBrief {
+  id: string
+  project: string
+  name: string
+  pages: number
+  count: number
+  revision: number
+  pictures: string[]
+}
+
+export interface Sheet extends SheetBrief {
+  paper: 'letter' | 'a4'
+  gap_mm: number
+  corners: boolean
+  items: SheetItem[]
+  page_sizes: { width_in: number; height_in: number }[]
+}
+
+export type SheetChange = Partial<Pick<Sheet, 'name' | 'paper' | 'gap_mm' | 'corners' | 'pages' | 'items'>>
+
+export interface Health {
+  device: 'gpu' | 'cpu'
+  card: string // its name
+  ready: boolean
+  message: string | null
+}
+
+/** Which models do the work. */
+export interface Options {
+  enlarger: 'small' | 'heavy'
+  background: 'precise' | 'light'
+}
+
+export interface Listing {
+  pictures: Picture[]
+  defaults: { sticker: Settings; photo: PhotoSettings }
+}

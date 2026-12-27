@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
+import Pic from './Pic.vue'
 
 /** Before on the left of the line, after on the right. Drag the line; scroll or pinch to look closer. */
 const props = defineProps<{ before: string; after: string | null; size: [number, number]; working: string; progress: number }>()
@@ -92,8 +93,8 @@ onBeforeUnmount(() => watcher.disconnect())
     @wheel.prevent="(e) => { const r = stage!.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top) }"
   >
     <template v-if="room.w">
-      <img v-if="after" :src="after" alt="After" :style="box" />
-      <div class="old mat" :style="{ ...box, clipPath: after ? clip : undefined }"><img :src="before" alt="Before" /></div>
+      <Pic v-if="after" :src="after" alt="After" :style="box" />
+      <div class="old mat" :style="{ ...box, clipPath: after ? clip : undefined }"><Pic :src="before" alt="Before" /></div>
       <template v-if="after">
         <div
           class="grip" role="slider" tabindex="0" aria-label="Line between before and after" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(cut * 100)"

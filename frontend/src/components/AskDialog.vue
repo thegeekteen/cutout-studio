@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, useTemplateRef, watch } from 'vue'
 import { answer, question } from '../store'
+import Pic from './Pic.vue'
 
 const box = useTemplateRef('box')
 watch(question, async (q) => {
@@ -14,7 +15,7 @@ watch(question, async (q) => {
   <dialog ref="box" class="ask" @cancel.prevent="answer(false)" @click.self="answer(false)" @keydown.stop>
     <form v-if="question" method="dialog" @submit.prevent="answer(true)">
       <div v-if="question.images?.length" class="faces">
-        <img v-for="src in question.images.slice(0, 5)" :key="src" :src="src" alt="" />
+        <Pic v-for="src in question.images.slice(0, 5)" :key="src" :src="src" alt="" />
         <span v-if="question.images.length > 5">+{{ question.images.length - 5 }}</span>
       </div>
       <h2>{{ question.title }}</h2>

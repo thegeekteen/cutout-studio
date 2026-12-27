@@ -1,175 +1,126 @@
-export interface Settings {
-  outline: boolean
-  outline_mm: number
-  color: string
-  smooth: number // 0 = follows every bump, 100 = very round
-  fill_holes: boolean
-  size_in: number | null // null = as large as the page allows
-  paper: 'letter' | 'a4'
-}
+import type { Answer, Call } from './core/core.worker'
+import type { Change, Health, Kind, Listing, Options, Picture, Project, Sheet, SheetBrief, SheetChange, Stroke } from './types'
+export * from './types'
 
-export interface PhotoSettings {
-  quality: 1 | 2 | 4 // how many times larger; 1 = as it came
-  background: 'keep' | 'remove' | 'color'
-  color: string
-}
+// Everything is done in a worker, so the page stays quick. This is the page's side of it.
 
-export type Kind = 'sticker' | 'photo'
-export type Change = Partial<Settings> | Partial<PhotoSettings>
+let worker: Worker | null = null
+let next = 1
+const waiting = new Map<number, { yes: (v: never) => void; no: (e: Error) => void; step?: (f: number) => void }>()
 
-export interface Project {
-  id: string
-  name: string
-  stickers: number
-  photos: number
-  sheets: number
-  ready: number
-  busy: number // still being worked on
-  faces: Pick<Picture, 'id' | 'kind' | 'status' | 'revision'>[] // the first few pictures
-}
-
-interface Any {
-  id: string
-  project: string
-  name: string
-  status: 'queued' | 'processing' | 'ready' | 'failed'
-  step: 'enlarging' | 'removing_background' | 'cleaning_edges' | null
-  progress: number
-  error: string | null
-  revision: number
-  fresh: boolean // never been ready yet
-  input: [number, number] // pixels, as it came
-  width_in: number | null
-  height_in: number | null
-  pieces: number | null
-  fits_page: boolean | null
-  editor_width: number | null
-  editor_height: number | null
-  missing: Box[]
-  plain_background: boolean
-  strokes_count: number
-}
-export interface Sticker extends Any {
-  kind: 'sticker'
-  settings: Settings
-}
-export interface Photo extends Any {
-  kind: 'photo'
-  settings: PhotoSettings
-  output: [number, number]
-  see_through: boolean
-}
-export type Picture = Sticker | Photo
-
-export type Box = [number, number, number, number]
-
-export interface Stroke {
-  mode: 'restore' | 'erase'
-  smart: boolean
-  radius: number
-  points: [number, number][]
-  box?: Box | null
-  area?: boolean // the points go around the area
-}
-
-export interface SheetItem {
-  id: string
-  picture: string
-  page: number
-  x: number // middle of the sticker, inches from the top left of the printable area
-  y: number
-  size_in: number
-  angle: number // clockwise
-  w: number // from here on worked out by the server
-  h: number
-  touches: boolean
-  outside: boolean
-  corner: boolean
-}
-
-export interface SheetBrief {
-  id: string
-  project: string
-  name: string
-  pages: number
-  count: number
-  revision: number
-  pictures: string[]
-}
-
-export interface Sheet extends SheetBrief {
-  paper: 'letter' | 'a4'
-  gap_mm: number
-  corners: boolean
-  items: SheetItem[]
-  page_sizes: { width_in: number; height_in: number }[]
-}
-
-export type SheetChange = Partial<Pick<Sheet, 'name' | 'paper' | 'gap_mm' | 'corners' | 'pages' | 'items'>>
-
-export interface Health {
-  device: 'gpu' | 'cpu'
-  ready: boolean
-  message: string | null
-}
-
-export interface Listing {
-  pictures: Picture[]
-  defaults: { sticker: Settings; photo: PhotoSettings }
-}
-
-async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
-  const form = body instanceof FormData
-  let r: Response
-  try {
-    r = await fetch(`/api${path}`, {
-      method,
-      keepalive, // lets the last change arrive when the tab is being closed
-      headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
-      body: form ? body : body ? JSON.stringify(body) : undefined,
-    })
-  } catch {
-    throw new Error('The app is not answering. Is it still running?')
+/** Only one tab at a time may do this: two would overwrite each other's work. */
+export function start() {
+  worker ??= new Worker(new URL(`./core/core.worker.ts`, import.meta.url), { type: 'module', name: 'core' })
+  worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+    const w = waiting.get(data.id)
+    if (!w) return
+    if ('step' in data) return w.step?.(data.step)
+    waiting.delete(data.id)
+    if ('error' in data) w.no(new Error(data.error))
+    else w.yes(data.done as never)
   }
-  if (!r.ok) {
-    const detail = await r.json().then((d) => d.detail, () => null)
-    throw new Error(typeof detail === 'string' ? detail : `Something went wrong (${r.status}).`)
+  worker.onerror = (e) => {
+    for (const w of waiting.values()) w.no(new Error(`Something went wrong. Reload the page to go on. (${e.message || 'the app stopped'})`))
+    waiting.clear()
   }
-  return r.status === 204 ? (undefined as T) : r.json()
+}
+export function stop() {
+  worker?.terminate()
+  worker = null
+}
+
+/** Vue's reactive objects cannot be sent to a worker. Files can. */
+const plain = (v: unknown): unknown =>
+  v instanceof Blob || v === null || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(plain) : Object.fromEntries(Object.entries(v).map(([k, w]) => [k, plain(w)]))
+
+function call<T>(method: string, args: unknown[] = [], step?: (f: number) => void): Promise<T> {
+  return new Promise<T>((yes, no) => {
+    if (!worker) return no(new Error('Cutout Studio is open in another tab.'))
+    const id = next++
+    waiting.set(id, { yes, no, step })
+    worker.postMessage({ id, method, args: args.map(plain) } satisfies Call)
+  })
+}
+
+/** A finished file goes to the user's downloads. A desktop or phone app would do this its own way. */
+async function save(made: Promise<{ name: string; data: Blob }>) {
+  const { name, data } = await made
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(data)
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
 }
 
 export const api = {
-  health: () => call<Health>('GET', '/health'),
-  projects: () => call<{ projects: Project[] }>('GET', '/projects'),
-  newProject: (name: string) => call<Project>('POST', '/projects', { name }),
-  renameProject: (id: string, name: string) => call<Project>('PATCH', `/projects/${id}`, { name }),
-  removeProject: (id: string) => call<void>('DELETE', `/projects/${id}`),
-  duplicate: (id: string) => call<Project>('POST', `/projects/${id}/duplicate`),
-  move: (ids: string[], to: string) => call<Project>('POST', `/projects/${to}/move`, { ids }),
-  list: (project: string) => call<Listing>('GET', `/pictures?project=${project}`),
-  add(file: File, kind: Kind, project: string) {
-    const form = new FormData()
-    form.append('files', file)
-    return call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('POST', `/pictures?project=${project}&kind=${kind}`, form)
-  },
-  change: (id: string, body: { settings?: Change; name?: string; nothing_missing?: true }) => call<Picture>('PATCH', `/pictures/${id}`, body),
-  changeSome: (project: string, kind: Kind, ids: string[], settings: Change) => call<Listing>('PATCH', '/settings', { project, kind, ids, settings }),
-  makeSticker: (id: string) => call<Picture>('POST', `/pictures/${id}/sticker`),
-  remove: (ids: string[]) => call<void>('POST', '/pictures/remove', { ids }),
-  sheets: (project: string) => call<{ sheets: SheetBrief[] }>('GET', `/sheets?project=${project}`),
-  sheet: (id: string) => call<Sheet>('GET', `/sheets/${id}`),
-  newSheet: (project: string, ids: string[], paper: string) => call<Sheet>('POST', '/sheets', { project, ids, paper }),
-  changeSheet: (id: string, body: SheetChange, keepalive = false) => call<Sheet>('PATCH', `/sheets/${id}`, body, keepalive),
-  addToSheet: (id: string, ids: string[], size_in: number) => call<Sheet>('POST', `/sheets/${id}/add`, { ids, size_in }),
-  arrange: (id: string, mode: 'keep' | 'size' | 'fit', size_in: number) => call<Sheet>('POST', `/sheets/${id}/arrange`, { mode, size_in }),
-  removeSheet: (id: string) => call<void>('DELETE', `/sheets/${id}`),
-  retry: (id: string) => call<Picture>('POST', `/pictures/${id}/retry`),
-  strokes: (id: string) => call<{ strokes: Stroke[] }>('GET', `/pictures/${id}/strokes`),
-  paint: (id: string, strokes: Stroke[]) => call<Picture>('PUT', `/pictures/${id}/strokes`, { strokes }),
+  health: () => call<Health>('health'),
+  options: () => call<Options>('options'),
+  choose: (o: Options) => call<Options>('choose', [o]),
+  room: () => call<{ used: number; free: number; kept: boolean }>('room'),
+  projects: () => call<Project[]>('listProjects'),
+  newProject: (name: string) => call<Project>('newProject', [name]),
+  renameProject: (id: string, name: string) => call<Project>('renameProject', [id, name]),
+  removeProject: (id: string) => call<void>('removeProject', [id]),
+  duplicate: (id: string) => call<Project>('duplicate', [id]),
+  move: (ids: string[], to: string) => call<Project>('move', [ids, to]),
+  list: (project: string) => call<Listing>('list', [project]),
+  add: (file: File, kind: Kind, project: string) => call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('add', [file, file.name || 'picture', kind, project]),
+  change: (id: string, body: { settings?: Change; name?: string; nothing_missing?: true }) => call<Picture>('change', [id, body]),
+  changeSome: (project: string, kind: Kind, ids: string[], settings: Change) => call<Listing>('changeSome', [project, kind, ids, settings]),
+  makeSticker: (id: string) => call<Picture>('makeSticker', [id]),
+  remove: (ids: string[]) => call<void>('remove', [ids]),
+  retry: (id: string) => call<Picture>('retry', [id]),
+  again: (ids: string[]) => call<void>('again', [ids]),
+  strokes: (id: string) => call<{ strokes: Stroke[] }>('strokes', [id]),
+  paint: (id: string, strokes: Stroke[]) => call<Picture>('paint', [id, strokes]),
+  sheets: (project: string) => call<SheetBrief[]>('listSheets', [project]),
+  sheet: (id: string) => call<Sheet>('sheet', [id]),
+  newSheet: (project: string, ids: string[], paper: string) => call<Sheet>('newSheet', [project, ids, paper]),
+  changeSheet: (id: string, body: SheetChange) => call<Sheet>('changeSheet', [id, body]),
+  addToSheet: (id: string, ids: string[], size_in: number) => call<Sheet>('addToSheet', [id, ids, size_in]),
+  arrange: (id: string, mode: 'keep' | 'size' | 'fit', size_in: number) => call<Sheet>('arrange', [id, mode, size_in]),
+  removeSheet: (id: string) => call<void>('removeSheet', [id]),
+
+  download: (id: string) => save(call('download', [id])),
+  cutLine: (id: string) => save(call('cutLine', [id])),
+  downloadSome: (project: string, kind: Kind, svg: boolean, ids: string[] | null) => save(call('downloadSome', [project, kind, svg, ids])),
+  downloadSheet: (id: string, svg: boolean) => save(call('downloadSheet', [id, svg])),
+  downloadProject: (id: string, svg: boolean) => save(call('downloadProject', [id, svg])),
+  saveBackup: () => save(call('saveBackup')),
+  openBackup: (from: Blob | [string, Blob][], step: (f: number) => void) => call<number>('openBackup', [from], step),
 }
 
+// ---------- pictures to look at ----------
+
 type Shown = Pick<Picture, 'id' | 'revision'>
-export const image = (p: Shown, kind: 'thumb' | 'preview' | 'source' | 'base' | 'smart') =>
-  `/api/pictures/${p.id}/${kind}.png?v=${p.revision}`
+/** The names of pictures, for Pic.vue. A new revision is a new name. */
+export const image = (p: Shown, kind: 'thumb' | 'before' | 'preview' | 'source' | 'base' | 'smart') => `${kind}/${p.id}/${kind === 'thumb' || kind === 'before' ? 0 : p.revision}`
 /** A finished photo, at most this many pixels long. */
-export const look = (p: Shown, most: number) => `/api/pictures/${p.id}/look.webp?most=${most}&v=${p.revision}`
+export const look = (p: Shown, most: number) => `look/${p.id}/${p.revision}/${most}`
+/** A finished sticker at one size, for a sheet. */
+export const stickerAt = (p: Shown, size: number) => `sticker/${p.id}/${p.revision}/${size}`
+export const sheetImage = (s: Pick<SheetBrief, 'id' | 'revision'>) => `sheet/${s.id}/${s.revision}`
+
+const kept = new Map<string, { url: Promise<string>; users: number; timer: number }>()
+/** Something the browser can show. Say `letGo` when it is off the screen. */
+export function hold(name: string): Promise<string> {
+  let k = kept.get(name)
+  if (!k) {
+    const [what, id, , size] = name.split('/')
+    const url = call<Blob>('view', [what, id, Number(size ?? 0)]).then((b) => URL.createObjectURL(b))
+    k = { url, users: 0, timer: 0 }
+    kept.set(name, k)
+    url.catch(() => kept.delete(name))
+  }
+  clearTimeout(k.timer)
+  k.users++
+  return k.url
+}
+export function letGo(name: string) {
+  const k = kept.get(name)
+  if (!k || --k.users > 0) return
+  k.timer = window.setTimeout(() => {
+    kept.delete(name)
+    k.url.then((u) => URL.revokeObjectURL(u), () => {})
+  }, 20_000)
+}

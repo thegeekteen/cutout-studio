@@ -308,3 +308,15 @@ legend { padding: 0 0 8px; color: var(--soft); font-size: 13px; font-weight: 600
   .zoom { right: 8px; bottom: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* speed and quality, backup, files being made */
+.models { display: grid; }
+.models[open] > * + * { margin-top: 12px; }
+.models legend { padding: 0 0 6px; font-weight: 550; }
+.models .hint { margin-top: 6px; }
+.backup { display: grid; gap: 12px; margin-top: 40px; max-width: 62ch; color: var(--soft); font-size: 13px; }
+.backup .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.empty .backup { margin: 24px auto 0; text-align: center; justify-items: center; }
+.empty .backup .row { justify-content: center; }
+.making { position: fixed; left: 50%; top: 14px; translate: -50% 0; z-index: 31; padding: 8px 16px; border-radius: 99px; background: var(--yellow); color: var(--dark); font-weight: 550; box-shadow: 0 6px 24px #0008; }
+img.coming { visibility: hidden; }

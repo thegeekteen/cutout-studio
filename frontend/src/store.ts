@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { api, image, type Change, type Health, type Kind, type Listing, type Photo, type Picture, type Project, type SheetBrief, type Sticker } from './api'
+import { api, image, sheetImage, type Change, type Health, type Kind, type Listing, type Options, type Photo, type Picture, type Project, type SheetBrief, type Sticker } from './api'
 
 export const state = reactive({
   projects: null as Project[] | null,
@@ -8,6 +8,7 @@ export const state = reactive({
   sheets: [] as SheetBrief[],
   defaults: null as Listing['defaults'] | null,
   health: null as Health | null,
+  options: null as Options | null,
   uploading: 0,
   notes: [] as { id: number; text: string }[],
 })
@@ -46,7 +47,7 @@ export function dismiss(id: number) {
   state.notes = state.notes.filter((n) => n.id !== id)
 }
 
-/** Runs something that talks to the server and shows what went wrong, if anything. */
+/** Runs something that talks to the worker and shows what went wrong, if anything. */
 export async function attempt<T>(job: () => Promise<T>): Promise<T | undefined> {
   try {
     return await job()
@@ -54,6 +55,17 @@ export async function attempt<T>(job: () => Promise<T>): Promise<T | undefined> 
     note((e as Error).message)
   }
 }
+
+/** Files for the user that are being made. */
+export const making = ref(0)
+export async function get(job: () => Promise<void>) {
+  making.value++
+  await attempt(job)
+  making.value--
+}
+
+/** Editors with changes that are not kept yet: the browser asks before it closes the page. */
+export const unsaved = reactive(new Set<string>())
 
 export function put(p: Picture) {
   if (p.project !== state.project) return // another one was opened meanwhile
@@ -63,7 +75,7 @@ export function put(p: Picture) {
   else if (p.revision >= old.revision) Object.assign(old, p)
 }
 
-// A list that left the server before our last change would briefly undo it on screen.
+// A list that was made before our last change would briefly undo it on screen.
 let edits = 0
 let pending = 0
 export async function edit<T>(job: () => Promise<T>, done: (r: T) => void) {
@@ -75,7 +87,7 @@ export async function edit<T>(job: () => Promise<T>, done: (r: T) => void) {
   if (r !== undefined) done(r)
 }
 
-const gone = new Set<string>() // removed here; the server may not know yet
+const gone = new Set<string>() // removed here; the worker may not know yet
 
 function take(l: Listing) {
   const old = new Map(state.pictures.map((p) => [p.id, p]))
@@ -96,7 +108,8 @@ async function poll() {
   try {
     const before = edits
     if (!state.health?.ready) state.health = await api.health()
-    const { projects } = await api.projects()
+    state.options ??= await api.options()
+    const projects = await api.projects()
     const there = projects.some((q) => q.id === project)
     const lists = there ? await Promise.all([api.list(project), api.sheets(project)]) : null
     if (mine !== round) return
@@ -104,7 +117,7 @@ async function poll() {
       state.projects = projects
       if (lists) {
         take(lists[0])
-        state.sheets = lists[1].sheets
+        state.sheets = lists[1]
       } else if (project) {
         note('That project is gone.')
         location.hash = ''
@@ -121,7 +134,7 @@ async function poll() {
   const working = waiting.value.length || state.projects?.some((q) => q.busy)
   const busy = working || !state.health?.ready || lost
   if (!working && state.health) api.health().then((h) => (state.health = h), () => {})
-  timer = window.setTimeout(poll, busy ? 1200 : 8000)
+  timer = window.setTimeout(poll, busy ? 700 : 8000)
 }
 
 /** Opens a project, or none ('' = the list of projects). */
@@ -198,7 +211,7 @@ export async function makeSticker(p: Photo): Promise<boolean> {
 export const sheetsWith = (pictures: Picture[]) =>
   state.sheets.filter((s) => s.pictures.some((id) => pictures.some((p) => p.id === id))).map((s) => s.name)
 
-/** Asks first, then takes them off the screen at once and tells the server after. */
+/** Asks first, then takes them off the screen at once. */
 export async function remove(pictures: Picture[]): Promise<boolean> {
   const n = pictures.length
   if (!n) return false
@@ -220,7 +233,7 @@ export async function remove(pictures: Picture[]): Promise<boolean> {
   ids.forEach((id) => gone.add(id))
   state.pictures = state.pictures.filter((p) => !gone.has(p.id))
   const ok = await attempt(() => api.remove(ids).then(() => true))
-  if (!ok) ids.forEach((id) => gone.delete(id)) // they come back with the next look at the server
+  if (!ok) ids.forEach((id) => gone.delete(id))
   return true
 }
 
@@ -246,7 +259,7 @@ export const renameSheet = (id: string, name: string) => edit(() => api.changeSh
 export async function removeSheet(s: SheetBrief): Promise<boolean> {
   const yes = await ask({
     title: `Delete ${s.name}?`, text: 'Only the sheet goes. The stickers on it stay in your list.',
-    yes: 'Delete', no: 'Keep', images: [`/api/sheets/${s.id}/preview.png?v=${s.revision}`],
+    yes: 'Delete', no: 'Keep', images: [sheetImage(s)],
   })
   if (!yes) return false
   edits++
@@ -272,6 +285,8 @@ function seenProject(q: Project) {
 export async function newProject(name: string): Promise<Project | undefined> {
   let made: Project | undefined
   await edit(() => api.newProject(name.trim() || 'New project'), (q) => seenProject((made = q)))
+  void navigator.storage?.persist?.() // asks the browser not to clear this by itself
+  poll() // the models may be on their way now
   return made
 }
 export const renameProject = (id: string, name: string) => edit(() => api.renameProject(id, name), seenProject)
@@ -316,6 +331,29 @@ export async function moveTo(pictures: Picture[], to: string): Promise<boolean> 
   })
   poll() // the sheets they were on look different now
   return ok
+}
+
+// ---------- models, backup ----------
+
+export async function choose(o: Partial<Options>) {
+  await edit(() => api.choose({ ...state.options!, ...o }), (r) => (state.options = r))
+  poll()
+}
+/** Once more from the start, with the models chosen now. */
+export async function doAgain(pictures: Picture[]) {
+  await attempt(() => api.again(pictures.map((p) => p.id)))
+  poll()
+}
+
+/** How far opening a backup is, 0 to 1. */
+export const opening = ref<number | null>(null)
+export async function openBackup(files: File[]) {
+  if (!files.length || opening.value !== null) return
+  opening.value = 0
+  const zip = files.length === 1 && !files[0]!.webkitRelativePath
+  await edit(() => api.openBackup(zip ? files[0]! : files.map((f) => [f.webkitRelativePath || f.name, f]), (f) => (opening.value = f)), () => {})
+  opening.value = null
+  poll()
 }
 
 // ---------- words ----------

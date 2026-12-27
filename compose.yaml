@@ -1,15 +1,13 @@
-name: cutout-studio
+# Only hands out files: the browser does the work, on its own graphics card.
+name: cutout-studio-web
 services:
-  app:
+  page:
     build:
       context: .
       target: app
-    image: cutout-studio:cpu
-    user: "${CUTOUT_USER:-1000:1000}"
-    init: true
-    ports: ["127.0.0.1:${CUTOUT_PORT:-8700}:8700"]
-    volumes: ["./data:/data"]
-    mem_limit: 14g
-    memswap_limit: 14g
-    restart: on-failure:3
-    stop_grace_period: 5s
+    image: cutout-studio:web
+    ports: ["127.0.0.1:${CUTOUT_PORT:-8701}:8080"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    mem_limit: 128m
+    restart: unless-stopped

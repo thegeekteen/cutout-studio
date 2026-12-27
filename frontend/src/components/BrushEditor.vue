@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { api, image, type Box, type Picture, type Stroke } from '../api'
 import { Painter, load, type Layers } from '../paint'
-import { attempt, edit, note, nothingMissing, put } from '../store'
+import { attempt, edit, note, nothingMissing, put, unsaved } from '../store'
 
 const props = defineProps<{ picture: Picture }>()
 const W = props.picture.editor_width!, H = props.picture.editor_height!
@@ -14,6 +14,7 @@ const ghost = ref(true)
 const strokes = ref<Stroke[]>([])
 const undone = ref<Stroke[]>([])
 const saving = ref<'' | 'waiting' | 'busy' | 'failed'>('')
+watch(saving, (s) => (s ? unsaved.add(props.picture.id) : unsaved.delete(props.picture.id)))
 
 const stage = useTemplateRef('stage'), screen = useTemplateRef('screen')
 const layers = shallowRef<Layers>()
@@ -263,7 +264,8 @@ onBeforeUnmount(() => {
   removeEventListener('keyup', release)
   watcher.disconnect()
   cancelAnimationFrame(frame)
-  send()
+  const { id } = props.picture
+  send().finally(() => unsaved.delete(id))
 })
 
 const tools: { id: Tool; name: string; about: string }[] = [

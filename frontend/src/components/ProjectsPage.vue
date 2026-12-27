@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { naming, state } from '../store'
+import BackupPanel from './BackupPanel.vue'
 import ProjectTile from './ProjectTile.vue'
 
 const progress = computed(() => {
@@ -26,6 +27,7 @@ const make = () => (naming.value = { files: [] })
     <ul class="grid">
       <ProjectTile v-for="q in state.projects" :key="q.id" :project="q" />
     </ul>
+    <BackupPanel />
   </main>
   <main v-else-if="state.projects" class="empty">
     <button type="button" class="drop mat" @click="make">
@@ -33,5 +35,6 @@ const make = () => (naming.value = { files: [] })
       <span>A project keeps the stickers, sheets and photos of one job together.</span>
       <span>Click to start, or drop pictures here.</span>
     </button>
+    <BackupPanel />
   </main>
 </template>

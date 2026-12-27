@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { SheetBrief } from '../api'
+import { sheetImage, type SheetBrief } from '../api'
 import { removeSheet, renameSheet } from '../store'
+import Pic from './Pic.vue'
 
 const props = defineProps<{ sheet: SheetBrief }>()
 defineEmits<{ open: [] }>()
@@ -16,7 +17,7 @@ function named(e: Event) {
 <template>
   <li class="tile">
     <button type="button" class="face page mat" :aria-label="`Edit ${sheet.name}`" @click="$emit('open')">
-      <img :src="`/api/sheets/${sheet.id}/preview.png?v=${sheet.revision}`" alt="" />
+      <Pic :src="sheetImage(sheet)" alt="" />
     </button>
     <div class="about">
       <input class="name" :value="sheet.name" aria-label="Name of the sheet" spellcheck="false" maxlength="80" @change="named" @keydown.enter="($event.target as HTMLElement).blur()" />

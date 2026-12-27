@@ -1,0 +1,285 @@
+import type { Change, Health, Kind, Listing, Picture as Public, Project as PublicProject, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
+import * as backup from './backup'
+import { type Files, Refused } from './files'
+import { DPI } from './imaging'
+import type { LIMITS, Pool } from './jobs'
+import { type Project, Projects } from './project'
+import { type Sheet, Sheets } from './sheet'
+import { freeName, merged, type Models, type Picture, Studio } from './studio'
+import { type Entry, unzip, zip } from './zip'
+
+/** A file for the user. */
+export interface Made {
+  name: string
+  data: Blob
+}
+const made = (name: string, data: Blob | string): Made => ({
+  name, data: typeof data === 'string' ? new Blob([data], { type: 'image/svg+xml' }) : data,
+})
+
+/** Everything the page can ask for. */
+export class Core {
+  private studio: Studio
+  private sheets: Sheets
+  private projects: Projects
+  health: () => Health = () => ({ device: 'cpu', card: '', ready: true, message: null })
+
+  constructor(private files: Files, private pool: Pool, models: Models, limits?: typeof LIMITS) {
+    this.studio = new Studio(files, pool, models, limits)
+    this.sheets = new Sheets(this.studio)
+    this.projects = new Projects(this.studio, this.sheets)
+  }
+
+  async start() {
+    await this.studio.load()
+    await this.sheets.load()
+    await this.projects.load()
+    void this.studio.start()
+  }
+  close() {
+    this.studio.close()
+  }
+  /** Holds the queue back while the models are not there yet. */
+  allow(go: boolean) {
+    this.studio.go = go
+    this.studio.look()
+  }
+  busy = () => !!this.studio.waiting()
+  inUse = () => this.projects.all.size > 0
+
+  // ---------- projects ----------
+
+  listProjects = async (): Promise<PublicProject[]> => this.projects.listing()
+  newProject = async (name: string) => this.projects.public(await this.projects.create(name))
+  async renameProject(id: string, name: string) {
+    const q = this.projects.get(id)
+    await this.projects.rename(q, name)
+    return this.projects.public(q)
+  }
+  removeProject = async (id: string) => this.projects.remove(this.projects.get(id))
+  async duplicate(id: string) {
+    const copy = await this.projects.duplicate(this.projects.get(id))
+    return this.projects.public(copy)
+  }
+  async move(ids: string[], to: string) {
+    const q = this.projects.get(to)
+    await this.projects.move(q, this.some(ids))
+    return this.projects.public(q)
+  }
+
+  // ---------- pictures ----------
+
+  private some = (ids: string[]) => [...new Set(ids)].map((i) => this.studio.pictures.get(i)).filter((p) => p !== undefined)
+  private ready(id: string, kind?: Kind): Picture {
+    const p = this.studio.get(id)
+    if (!p.ready) throw new Refused('This picture is not ready yet.')
+    if (kind && p.kind !== kind) throw new Refused(`This works only for a ${kind}.`)
+    return p
+  }
+
+  async list(project: string): Promise<Listing> {
+    const q = this.projects.get(project)
+    return { defaults: structuredClone(q.defaults), pictures: await this.studio.listing(project) }
+  }
+  one = (id: string) => this.studio.get(id).public()
+
+  /** A new picture, unless its project was deleted while it was being added. */
+  private async here(p: Picture): Promise<Public> {
+    if (!this.projects.all.has(p.saved.project!)) {
+      await this.studio.remove([p])
+      throw new Refused('That project is gone.')
+    }
+    await this.projects.touch(p.saved.project)
+    return p.public()
+  }
+  async add(file: Blob, name: string, kind: Kind, project: string) {
+    const q = this.projects.get(project)
+    try {
+      return { pictures: [await this.here(await this.studio.add(name, file, kind, project, q.defaults[kind]))], rejected: [] }
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e
+      return { pictures: [], rejected: [{ name, reason: e.message }] }
+    }
+  }
+  async change(id: string, body: { settings?: Change; name?: string; nothing_missing?: true }) {
+    const p = this.studio.get(id)
+    if (body.settings) await this.studio.setSettings(p, merged(p.kind, p.saved.settings as never, body.settings))
+    if (body.name) await this.studio.rename(p, body.name)
+    if (body.nothing_missing) await this.studio.nothingMissing(p)
+    await this.projects.touch(p.saved.project)
+    return p.public()
+  }
+  /** The same change for several pictures of one kind. New ones start with it too. */
+  async changeSome(project: string, kind: Kind, ids: string[], settings: Change) {
+    const q = this.projects.get(project)
+    merged(kind, q.defaults[kind] as never, settings)
+    await this.projects.setSome(q, kind, this.some(ids).filter((p) => p.kind === kind && p.saved.project === project), settings)
+    return this.list(project)
+  }
+  async makeSticker(id: string) {
+    const p = this.studio.get(id)
+    if (p.kind !== 'photo') throw new Refused('This is a sticker already.')
+    return this.here(await this.studio.stickerOf(p, this.projects.get(p.saved.project!).defaults.sticker))
+  }
+  /** Also cancels: a picture still in the queue, or being worked on, just goes away. */
+  async remove(ids: string[]) {
+    void this.studio.remove(this.some(ids))
+  }
+  async retry(id: string) {
+    const p = this.studio.get(id)
+    if (p.saved.status === 'failed') await this.studio.retry(p)
+    return p.public()
+  }
+  /** Once more from the start, with the models that are chosen now. */
+  async again(ids: string[]) {
+    await Promise.all(this.some(ids).map((p) => this.studio.again(p)))
+  }
+  strokes = async (id: string): Promise<{ strokes: Stroke[] }> => ({ strokes: this.studio.get(id).saved.strokes })
+  async paint(id: string, strokes: Stroke[]) {
+    const p = this.ready(id)
+    if (p.kind === 'photo' && !p.facts.cut) throw new Refused('The background of this photo was not removed.')
+    await this.studio.setStrokes(p, strokes)
+    await this.projects.touch(p.saved.project)
+    return p.public()
+  }
+
+  /** A picture to look at. */
+  async view(what: string, id: string, size = 0): Promise<Blob> {
+    if (what === 'sheet') {
+      const s = this.sheets.get(id)
+      return (await this.sheets.draw(s, this.sheets.filled(s)[0] ?? 1, 60, true)).png
+    }
+    let file: string
+    if (what === 'thumb') file = 'thumb.png'
+    else if (what === 'before') file = (await this.files.read(`pictures/${id}/input_view.png`)) ? 'input_view.png' : 'input.png'
+    else if (what === 'preview') {
+      await this.ready(id, 'sticker').show()
+      file = 'preview.png'
+    } else if (what === 'sticker') {
+      const p = this.ready(id, 'sticker')
+      // the outline keeps its millimetres
+      return this.pool.run('sticker', id, p.content(), { ...p.settings, size_in: size }, Math.min(200, 1000 / size))
+    } else if (what === 'look') {
+      const p = this.ready(id, 'photo')
+      return p.alone(() => this.pool.run('look', id, ...p.asked(), size))
+    } else {
+      this.ready(id)
+      file = `editor_${what}.png`
+    }
+    const b = await this.files.read(`pictures/${this.studio.get(id).id}/${file}`)
+    if (!b) throw new Refused('That picture is gone.')
+    return b
+  }
+
+  // ---------- sheets ----------
+
+  listSheets = async (project: string): Promise<SheetBrief[]> => this.projects.sheetsOf(this.projects.get(project).id).map((s) => this.sheets.brief(s))
+  sheet = (id: string): Promise<Full> => this.sheets.full(this.sheets.get(id))
+  async newSheet(project: string, ids: string[], paper: 'letter' | 'a4') {
+    const q = this.projects.get(project)
+    const s = await this.sheets.create(ids, paper, q.id)
+    if (!this.projects.all.has(q.id)) {
+      await this.sheets.remove(s)
+      throw new Refused('That project is gone.')
+    }
+    await this.projects.touch(q.id)
+    return this.sheets.full(s)
+  }
+  async changeSheet(id: string, body: SheetChange) {
+    const s = this.sheets.get(id)
+    await this.sheets.update(s, body)
+    await this.projects.touch(s.project)
+    return this.sheets.full(s)
+  }
+  async addToSheet(id: string, ids: string[], size_in: number) {
+    const s = this.sheets.get(id)
+    await this.sheets.add(s, ids, size_in)
+    return this.sheets.full(s)
+  }
+  async arrange(id: string, mode: 'keep' | 'size' | 'fit', size_in: number) {
+    const s = this.sheets.get(id)
+    await this.sheets.arrange(s, mode, size_in)
+    return this.sheets.full(s)
+  }
+  async removeSheet(id: string) {
+    await this.sheets.remove(this.sheets.get(id))
+  }
+
+  // ---------- files for the user ----------
+
+  private finished = (project: string, kind: Kind) => this.studio.of(project).filter((p) => p.kind === kind && p.ready && (kind === 'photo' || p.facts.content))
+
+  /** A few at a time: each one is large in memory. What is deleted or emptied meanwhile is left out. */
+  private async *files_(jobs: (() => Promise<Entry[]>)[], folder = ''): AsyncIterable<Entry> {
+    const busy: Promise<Entry[]>[] = []
+    const todo = [...jobs]
+    while (todo.length || busy.length) {
+      while (todo.length && busy.length < 3)
+        busy.push(todo.shift()!().catch((e) => {
+          if (e instanceof Refused) return []
+          throw e
+        }))
+      for (const [name, data] of await busy.shift()!) yield [folder + name, data]
+    }
+  }
+
+  private async page(s: Sheet, n: number, svg: boolean, name = s.name): Promise<Entry[]> {
+    const p = await this.sheets.draw(s, n, DPI, false, svg)
+    if (s.pages > 1) name = `${name} page ${n}`
+    return [[`${name}.png`, p.png], ...(p.svg ? ([[`${name}.svg`, p.svg]] as Entry[]) : [])]
+  }
+
+  async download(id: string): Promise<Made> {
+    return made(...(await this.ready(id).made())[0]!)
+  }
+  async cutLine(id: string): Promise<Made> {
+    return made(...(await this.ready(id, 'sticker').made(true, false))[0]!)
+  }
+  async downloadSome(project: string, kind: Kind, svg: boolean, ids: string[] | null): Promise<Made> {
+    const q = this.projects.get(project)
+    const chosen = this.finished(project, kind).filter((p) => !ids || ids.includes(p.id))
+    if (!chosen.length) throw new Refused('No picture is ready yet.')
+    return made(`${q.name} ${kind}s.zip`, await zip(this.files_(chosen.map((p) => () => p.made(svg)))))
+  }
+  /** One page without a cut line is a PNG; anything more is a zip. */
+  async downloadSheet(id: string, svg: boolean): Promise<Made> {
+    const s = this.sheets.get(id)
+    const pages = this.sheets.filled(s)
+    if (!pages.length) throw new Refused('There is nothing on this sheet yet.')
+    if (pages.length === 1 && !svg) return made(...(await this.page(s, pages[0]!, false))[0]!)
+    return made(`${s.name}.zip`, await zip(this.files_(pages.map((n) => () => this.page(s, n, svg)))))
+  }
+  /** Everything that is finished, in a folder for each kind. */
+  async downloadProject(id: string, svg: boolean): Promise<Made> {
+    const q: Project = this.projects.get(id)
+    const taken: string[] = []
+    const pages = this.projects.sheetsOf(id).flatMap((s) => {
+      const name = freeName(s.name, taken) // two sheets may have the same name
+      taken.push(name)
+      return this.sheets.filled(s).map((n) => () => this.page(s, n, svg, name))
+    })
+    const some = (kind: Kind) => this.finished(id, kind).map((p) => () => p.made(svg))
+    if (!some('sticker').length && !some('photo').length && !pages.length) throw new Refused('Nothing is finished in this project yet.')
+    const all = this.files_.bind(this)
+    async function* folders() {
+      yield* all(some('sticker'), 'Stickers/')
+      yield* all(some('photo'), 'Photos/')
+      yield* all(pages, 'Sheets/')
+    }
+    return made(`${q.name}.zip`, await zip(folders()))
+  }
+
+  async saveBackup(): Promise<Made> {
+    if (!this.projects.all.size) throw new Refused('There is nothing to save yet.')
+    const day = new Date().toLocaleDateString('sv') // year-month-day
+    return made(`Cutout Studio backup ${day}.zip`, await backup.save(this.studio))
+  }
+  /** A zip, or the files of a folder. Comes back with the number of projects. */
+  async openBackup(from: Blob | [path: string, data: Blob][], step: (f: number) => void = () => {}): Promise<number> {
+    const files = Array.isArray(from) ? new Map(from.map(([path, b]) => [path, async () => b] as const)) : await unzip(from)
+    const running = this.studio.go
+    const n = await backup.open(files, this.studio, this.sheets, this.projects, step)
+    this.allow(running)
+    return n
+  }
+}

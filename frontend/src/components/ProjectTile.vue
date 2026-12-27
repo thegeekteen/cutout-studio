@@ -2,6 +2,7 @@
 import { image, look, type Project } from '../api'
 import { openProject } from '../route'
 import { contents, copying } from '../store'
+import Pic from './Pic.vue'
 import ProjectMenu from './ProjectMenu.vue'
 import ProjectName from './ProjectName.vue'
 
@@ -12,7 +13,7 @@ const face = (p: Project['faces'][number]) => (p.status !== 'ready' ? image(p, '
 <template>
   <li class="tile">
     <button type="button" class="face mat folder" :class="{ one: project.faces.length === 1 }" :aria-label="`Open ${project.name}`" @click="openProject(project)">
-      <img v-for="p in project.faces" :key="p.id" :src="face(p)" alt="" loading="lazy" />
+      <Pic v-for="p in project.faces" :key="p.id" :src="face(p)" alt="" lazy />
       <span v-if="!project.faces.length" class="hint">Nothing in it yet</span>
     </button>
     <div class="about">

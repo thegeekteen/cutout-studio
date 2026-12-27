@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
-import { image, type Sticker } from '../api'
+import { api, image, type Sticker } from '../api'
 import { busyField, useCover } from '../dialog'
-import { change, question, remove, sizeText, unit, useForAll, warnings } from '../store'
+import { change, get, question, remove, sizeText, unit, useForAll, warnings } from '../store'
 import BrushEditor from './BrushEditor.vue'
+import Pic from './Pic.vue'
 import SettingsPanel from './SettingsPanel.vue'
 
 const props = defineProps<{ picture: Sticker; many: boolean }>()
@@ -49,7 +50,7 @@ async function away() {
         <button type="button" class="btn quiet" aria-label="Previous picture" @click="$emit('step', -1)">‹</button>
         <button type="button" class="btn quiet" aria-label="Next picture" @click="$emit('step', 1)">›</button>
       </template>
-      <a class="btn main" :href="`/api/pictures/${p.id}/download`" download>Download</a>
+      <button type="button" class="btn main" @click="get(() => api.download(p.id))">Download</button>
     </header>
 
     <div class="seg tabs" role="tablist">
@@ -60,7 +61,7 @@ async function away() {
     </div>
 
     <div v-show="tab === 'sticker'" ref="stage" class="stage mat ruled" :style="{ '--square': `${square}px` }">
-      <img
+      <Pic
         :src="image(p, 'preview')" :alt="`Finished sticker of ${p.name}`"
         :style="{ width: `${(p.width_in ?? 0) * perInch}px`, height: `${(p.height_in ?? 0) * perInch}px` }"
       />
@@ -79,7 +80,7 @@ async function away() {
       <SettingsPanel :settings="[p.settings]" :ids="[p.id]" @change="(s, ids) => change(ids[0]!, s)" />
       <div class="foot">
         <button v-if="many" type="button" class="btn" @click="useForAll(p)">Use these for all stickers</button>
-        <a class="btn" :href="`/api/pictures/${p.id}/cut.svg`" download>Download the cut line (SVG)</a>
+        <button type="button" class="btn" @click="get(() => api.cutLine(p.id))">Download the cut line (SVG)</button>
         <button type="button" class="btn quiet" @click="away">Remove</button>
       </div>
     </div>

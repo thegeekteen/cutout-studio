@@ -6,7 +6,7 @@ import ProjectDialog from './components/ProjectDialog.vue'
 import ProjectPage from './components/ProjectPage.vue'
 import ProjectsPage from './components/ProjectsPage.vue'
 import { VIEWS, projectId, view } from './route'
-import { addFiles, dismiss, enter, moving, naming, question, state } from './store'
+import { addFiles, dismiss, enter, making, moving, naming, question, state, unsaved } from './store'
 
 const over = ref(false)
 watch(projectId, enter, { immediate: true, flush: 'sync' })
@@ -20,7 +20,10 @@ function came(files?: FileList) {
   if (projectId.value) addFiles(files, view.value)
   else naming.value = { files: [...files] }
 }
-onMounted(() => addEventListener('paste', (e) => came(e.clipboardData?.files)))
+onMounted(() => {
+  addEventListener('paste', (e) => came(e.clipboardData?.files))
+  addEventListener('beforeunload', (e) => { if (unsaved.size || making.value) e.preventDefault() })
+})
 </script>
 
 <template>
@@ -33,6 +36,7 @@ onMounted(() => addEventListener('paste', (e) => came(e.clipboardData?.files)))
     <MoveDialog />
     <AskDialog />
     <div v-if="over" class="dropping" @dragleave="over = false">{{ projectId ? `Drop to add to ${VIEWS[view]}` : 'Drop to start a new project' }}</div>
+    <p v-if="making" class="making" role="status">Preparing your file…</p>
     <div class="notes" role="alert">
       <p v-for="n in state.notes" :key="n.id">{{ n.text }} <button type="button" aria-label="Dismiss" @click="dismiss(n.id)">✕</button></p>
     </div>

@@ -1,4 +1,4 @@
-import type { Stroke } from './api'
+import { hold, letGo, type Stroke } from './api'
 
 export interface Layers {
   source: HTMLImageElement
@@ -13,7 +13,7 @@ export function canvas(w: number, h: number) {
   return c
 }
 
-/** The same brush the server uses, drawn in the browser so that it feels instant. */
+/** The same brush as in core/imaging.ts, drawn in the browser so that it feels instant. */
 export class Painter {
   readonly out: HTMLCanvasElement // cutout with all strokes
   private done: HTMLCanvasElement // the same without the stroke being painted
@@ -80,10 +80,16 @@ function copy(from: HTMLCanvasElement, to: HTMLCanvasElement) {
   c.globalCompositeOperation = 'source-over'
 }
 
-export const load = (src: string) =>
-  new Promise<HTMLImageElement>((yes, no) => {
+/** A picture by its name in api.ts. */
+export async function load(name: string): Promise<HTMLImageElement> {
+  try {
     const i = new Image()
-    i.onload = () => yes(i)
-    i.onerror = () => no(new Error('Could not load the picture for editing.'))
-    i.src = src
-  })
+    i.src = await hold(name)
+    await i.decode()
+    return i
+  } catch (e) {
+    throw new Error('Could not load the picture for editing.', { cause: e })
+  } finally {
+    letGo(name)
+  }
+}

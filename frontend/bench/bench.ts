@@ -40,7 +40,7 @@ async function test(files: File[]) {
     const e = new Engine(device)
     const heavy = $<HTMLInputElement>('heavy').checked && device === 'gpu'
     const [, wait] = await timed(async () => {
-      for (const h of heavy ? [false, true] : [false]) await e.prepare(h, (f) => say(`Fetching the models: ${Math.round(f * 100)} %`))
+      await e.prepare(heavy ? ['small', 'mask', 'lite', 'heavy'] : ['small', 'mask', 'lite'], (f) => say(`Fetching the models: ${Math.round(f * 100)} %`))
     })
     if (device === 'gpu' && e.found?.device !== 'gpu') {
       row('', 'no usable graphics card', 'gpu', 0)
@@ -64,11 +64,12 @@ async function test(files: File[]) {
         }
         show(big, `${with_}, ${on}`)
       }
-      for (const round of files.indexOf(f) ? [''] : [', first time', '']) {
-        say(`${name}: background`)
-        const [m, s] = await timed(() => e.mask(big))
-        row(name, `background${round}`, on, s)
-        if (!round) show({ width: 1024, height: 1024, data: Uint8Array.from({ length: 4 << 20 }, (_, i) => (i % 4 === 3 ? 255 : m[i >> 2]! * 255)) }, `background, ${on}`)
+      for (const with_ of ['mask', 'lite'] as const) for (const round of files.indexOf(f) ? [''] : [', first time', '']) {
+        const what = with_ === 'mask' ? 'background, precise' : 'background, light'
+        say(`${name}: ${what}`)
+        const [m, s] = await timed(() => e.mask(with_, big))
+        row(name, `${what}${round}`, on, s)
+        if (!round) show({ width: 1024, height: 1024, data: Uint8Array.from({ length: 4 << 20 }, (_, i) => (i % 4 === 3 ? 255 : m[i >> 2]! * 255)) }, `${what}, ${on}`)
       }
     }
   }

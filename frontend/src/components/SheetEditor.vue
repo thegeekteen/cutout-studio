@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { api, image, type Picture, type Sheet, type SheetItem } from '../api'
-import { PAPER, attempt, length, question, ready, removeSheet, seenSheet, svgToo, unit } from '../store'
+import { api, image, stickerAt, type Picture, type Sheet, type SheetItem } from '../api'
+import { PAPER, attempt, get, length, question, ready, removeSheet, seenSheet, svgToo, unit, unsaved } from '../store'
+import Pic from './Pic.vue'
 import UnitSwitch from './UnitSwitch.vue'
 
 const props = defineProps<{ id: string }>()
@@ -24,6 +25,8 @@ const saving = ref<'' | 'waiting' | 'busy' | 'failed'>('')
 const past = ref<string[]>([]), future = ref<string[]>([])
 let timer = 0
 let running: Promise<void> | null = null
+
+watch(saving, (s) => (s ? unsaved.add(props.id) : unsaved.delete(props.id)))
 
 const kept = (d: Sheet): Kept => ({ paper: d.paper, gap_mm: d.gap_mm, corners: d.corners, pages: d.pages, items: d.items })
 const snapshot = () => JSON.stringify(kept(doc.value!))
@@ -104,7 +107,7 @@ const place = (i: SheetItem) => ({
 const drawnAt = new Map<string, number>()
 function src(i: SheetItem) {
   if (!(drag?.kind === 'size' && drag.item.id === i.id)) drawnAt.set(i.id, i.size_in)
-  return `/api/pictures/${i.picture}/sticker.png?size=${drawnAt.get(i.id) ?? i.size_in}&v=${pictures.value.get(i.picture)?.revision ?? 0}`
+  return stickerAt({ id: i.picture, revision: pictures.value.get(i.picture)?.revision ?? 0 }, drawnAt.get(i.id) ?? i.size_in)
 }
 
 // stickers slot into each other, so what counts is whether the pointer is on the sticker, not on its box
@@ -273,12 +276,9 @@ function addPage() {
 }
 watch(page, () => { if (picked.value && picked.value.page !== page.value) pickedId.value = '' })
 
-async function download(e: MouseEvent) {
-  if (!saving.value) return
-  e.preventDefault() // first save, then take exactly what is on screen
-  const link = e.currentTarget as HTMLAnchorElement
-  await save()
-  if (!saving.value) link.click()
+async function download() {
+  if (saving.value) await save() // what is on screen is what comes out
+  if (!saving.value) get(() => api.downloadSheet(props.id, svgToo.value))
 }
 async function away() {
   if (await removeSheet(doc.value!)) {
@@ -303,13 +303,13 @@ function keys(e: KeyboardEvent) {
   e.preventDefault()
 }
 const leaving = () => {
-  if (saving.value === 'waiting' && doc.value) api.changeSheet(props.id, { name: doc.value.name, ...kept(doc.value) }, true).catch(() => {})
+  if (document.hidden && saving.value === 'waiting') save()
 }
 
 onMounted(async () => {
   document.body.classList.add('locked')
   addEventListener('keydown', keys)
-  addEventListener('pagehide', leaving)
+  document.addEventListener('visibilitychange', leaving)
   watcher.observe(stage.value!)
   const s = await attempt(() => api.sheet(props.id))
   if (!s) return emit('close')
@@ -319,9 +319,9 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   document.body.classList.remove('locked')
   removeEventListener('keydown', keys)
-  removeEventListener('pagehide', leaving)
+  document.removeEventListener('visibilitychange', leaving)
   watcher.disconnect()
-  save()
+  save().finally(() => unsaved.delete(props.id))
 })
 </script>
 
@@ -337,7 +337,7 @@ onBeforeUnmount(() => {
       <span class="grow" />
       <button type="button" class="btn" :disabled="!past.length" @click="undo">Undo</button>
       <button type="button" class="btn long" :disabled="!future.length" @click="redo">Redo</button>
-      <a v-if="doc?.items.length" class="btn main" :href="`/api/sheets/${id}/download?svg=${svgToo}`" download @click="download">Download</a>
+      <button v-if="doc?.items.length" type="button" class="btn main" @click="download">Download</button>
     </header>
 
     <div
@@ -349,7 +349,7 @@ onBeforeUnmount(() => {
         :style="{ width: `${area[0] * ppi}px`, height: `${area[1] * ppi}px` }"
       >
         <template v-if="doc.corners"><i v-for="n in 4" :key="n" class="corner" :class="`c${n}`" :style="{ width: `${0.7 * ppi}px` }" /></template>
-        <img
+        <Pic
           v-for="i in here" :key="i.id" class="sticker" :class="{ lifted: dragging === i.id }" :src="src(i)" :style="place(i)"
           :alt="pictures.get(i.picture)?.name" draggable="false" @load="loaded(i, $event)"
         />
@@ -425,7 +425,7 @@ onBeforeUnmount(() => {
           <legend>Add stickers</legend>
           <ul class="copies">
             <li v-for="p in ready" :key="p.id">
-              <img :src="image(p, 'preview')" alt="" loading="lazy" />
+              <Pic :src="image(p, 'preview')" alt="" lazy />
               <span class="grow">{{ p.name }}</span>
               <span class="hint">{{ count(p) || '' }}</span>
               <button type="button" class="btn" :disabled="busy" :aria-label="`Add ${p.name}`" @click="more([p.id])">+</button>

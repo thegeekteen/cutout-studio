@@ -1,6 +1,6 @@
 import type { Pixels, Size } from '../pixels'
 import type { Answer, Ask, Job } from './models.worker'
-import type { Device, Enlarger, Found } from './runner'
+import type { Cutter, Device, Enlarger, Found, Name } from './runner'
 
 const IDLE = { gpu: 20 * 60_000, cpu: 5 * 60_000 } // give the memory back after this long without work
 const SILENCE = { gpu: 120_000, cpu: 600_000 } // no sign of life for this long means it hangs
@@ -87,10 +87,10 @@ export class Engine {
   }
 
   /** Downloads what is missing. */
-  async prepare(heavy: boolean, step: Step) {
+  async prepare(names: Name[], step: Step) {
     try {
       const c = await this.connect()
-      await c.ask({ op: 'prepare', heavy }, step)
+      await c.ask({ op: 'prepare', names }, step)
     } catch (e) {
       await this.drop()
       throw e
@@ -101,8 +101,8 @@ export class Engine {
     return this.step<Pixels>('enlarge', (device) => ({ op: 'enlarge', with: device === 'cpu' ? 'small' : name, picture, to }), step, stop)
   }
 
-  mask(picture: Pixels, stop?: AbortSignal) {
-    return this.step<Float32Array>('mask', () => ({ op: 'mask', picture }), undefined, stop)
+  mask(name: Cutter, picture: Pixels, stop?: AbortSignal) {
+    return this.step<Float32Array>(name, () => ({ op: 'mask', with: name, picture }), undefined, stop)
   }
 
   private step<T>(kind: string, job: (d: Device) => Job, step?: Step, stop?: AbortSignal): Promise<T> {

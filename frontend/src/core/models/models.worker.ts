@@ -1,12 +1,12 @@
 import type { Pixels, Size } from '../pixels'
 import { Library } from './library'
-import { type Device, type Enlarger, type Found, Runner } from './runner'
+import { type Cutter, type Device, type Enlarger, type Found, type Name, Runner } from './runner'
 
 export type Job =
   | { op: 'start'; device: Device; base: string }
-  | { op: 'prepare'; heavy: boolean }
+  | { op: 'prepare'; names: Name[] }
   | { op: 'enlarge'; with: Enlarger; picture: Pixels; to: Size }
-  | { op: 'mask'; picture: Pixels }
+  | { op: 'mask'; with: Cutter; picture: Pixels }
 export type Ask = { id: number; job: Job } | { stop: number }
 export type Answer =
   | { id: number; progress: number }
@@ -24,14 +24,14 @@ async function run(id: number, job: Job) {
       runner = await Runner.on(job.device, new Library(job.base))
       return say({ id, done: runner.found })
     case 'prepare':
-      await runner.prepare([job.heavy ? 'heavy' : 'small', 'mask'], (got, all) => progress(got / all))
+      await runner.prepare(job.names, (got, all) => progress(got / all))
       return say({ id, done: null })
     case 'enlarge': {
       const done = await runner.enlarge(job.with, job.picture, job.to, progress, () => stopped.has(id))
       return say({ id, done }, [done.data.buffer])
     }
     case 'mask': {
-      const done = await runner.mask(job.picture)
+      const done = await runner.mask(job.with, job.picture)
       return say({ id, done }, [done.buffer])
     }
   }

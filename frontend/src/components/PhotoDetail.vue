@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { look, type Photo } from '../api'
+import { api, image, look, type Photo } from '../api'
 import { busyField, useCover } from '../dialog'
-import { change, growth, makeSticker, pixels, question, remove, retry, steps, useForAll } from '../store'
+import { change, get, growth, makeSticker, pixels, question, remove, retry, steps, useForAll } from '../store'
 import BrushEditor from './BrushEditor.vue'
 import CompareStage from './CompareStage.vue'
 import PhotoPanel from './PhotoPanel.vue'
@@ -50,8 +50,7 @@ async function away() {
         <button type="button" class="btn quiet" aria-label="Previous photo" @click="$emit('step', -1)">‹</button>
         <button type="button" class="btn quiet" aria-label="Next photo" @click="$emit('step', 1)">›</button>
       </template>
-      <a v-if="p.status === 'ready'" class="btn main" :href="`/api/pictures/${p.id}/download`" download>Download</a>
-      <button v-else type="button" class="btn main" disabled>Download</button>
+      <button type="button" class="btn main" :disabled="p.status !== 'ready'" @click="get(() => api.download(p.id))">Download</button>
     </header>
 
     <div class="seg tabs" role="tablist">
@@ -66,7 +65,7 @@ async function away() {
 
     <BrushEditor v-if="tab === 'fix'" :picture="p" />
     <template v-else>
-      <CompareStage :before="`/api/pictures/${p.id}/before.png`" :after="after" :size="p.output" :working="working" :progress="p.progress" />
+      <CompareStage :before="image(p, 'before')" :after="after" :size="p.output" :working="working" :progress="p.progress" />
       <div class="side">
         <div class="result">
           <strong>{{ pixels(p.output) }}</strong>

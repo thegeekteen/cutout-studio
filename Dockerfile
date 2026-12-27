@@ -1,41 +1,46 @@
-# One file, two flavours: --build-arg FLAVOUR=cpu (default) or gpu
-ARG FLAVOUR=cpu
+# The app as static files. Needs no graphics card, neither to build nor to run: the browser does the work.
 
-FROM node:24-alpine AS page
+# ---------- the models, from the published weights ----------
+FROM python:3.12-slim AS weights
+ADD --checksum=sha256:8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292 \
+    https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth /pth/
+ADD --checksum=sha256:4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1 \
+    https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth /pth/
+ADD --checksum=sha256:11341a6a1c12646627e8d28da025bfec8aad027929d377cbe8fd4759636cc77c \
+    https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-epoch_244.pth /pth/
+ADD --checksum=sha256:6a1e050c6ec2697e5ed268455df544782b023acf8643ab771250979094875ab1 \
+    https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-bb_swin_v1_tiny-epoch_232.pth /pth/
+RUN pip install --no-cache-dir torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+COPY tools/models/requirements.txt /w/
+RUN pip install --no-cache-dir -r /w/requirements.txt && pip install --no-cache-dir --no-deps spandrel==0.4.2
+COPY tools/models/export.py backend/app/birefnet.py /w/
+RUN cd /w && python export.py /pth /models
+
+FROM node:24-alpine AS node
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-fund --no-audit
+
+FROM node AS packed
+COPY tools/pack-models.mjs /
+COPY --from=weights /models /raw
+RUN node /pack-models.mjs /models /raw/* node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm
+
+# ---------- the page ----------
+FROM node AS test
+COPY frontend .
+CMD ["npx", "vitest", "run"]
+
+FROM node AS page
 COPY frontend .
 RUN npm run build
 
-FROM python:3.12-slim AS cpu-base
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+# ---------- everything a web host needs, as a folder: docker build --target site -o site . ----------
+FROM scratch AS site
+COPY --from=page /web/dist /
+COPY --from=packed /models /models
 
-# AMD GPU inside WSL. librocdxg lets ROCm talk to the Windows driver through /dev/dxg.
-FROM rocm/pytorch:rocm7.2.1_ubuntu24.04_py3.12_pytorch_release_2.9.1 AS gpu-base
-USER root
-ADD https://github.com/ROCm/librocdxg/releases/download/v1.2.0/rocdxg-roct_1.2.0_amd64.deb /tmp/rocdxg.deb
-RUN dpkg -i /tmp/rocdxg.deb && rm /tmp/rocdxg.deb
-# without MIOPEN_FIND_MODE=FAST convolutions fail
-ENV HSA_ENABLE_DXG_DETECTION=1 MIOPEN_FIND_MODE=FAST CUTOUT_DEVICE=gpu
-
-FROM ${FLAVOUR}-base AS deps
-COPY backend/requirements.txt /tmp/requirements.txt
-# spandrel asks for its own torch; --no-deps keeps the one from the base image
-RUN pip install --no-cache-dir -r /tmp/requirements.txt && pip install --no-cache-dir --no-deps spandrel==0.4.2
-# pymatting compiles itself on first use, which takes up to a minute: do that now
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 NUMBA_CACHE_DIR=/opt/numba
-RUN python3 -c "import numpy as np; from pymatting import estimate_foreground_ml as f; f(np.random.rand(64, 64, 3), np.random.rand(64, 64))" \
-    && chmod -R a+rwX /opt/numba
-ENV HOME=/data/home
-WORKDIR /srv
-
-FROM deps AS test
-COPY backend/requirements-dev.txt /tmp/requirements-dev.txt
-RUN pip install --no-cache-dir -r /tmp/requirements-dev.txt
-
-FROM deps AS app
-COPY backend/app ./app
-COPY --from=page /web/dist ./page
-CMD ["python3", "-m", "app"]
+FROM nginxinc/nginx-unprivileged:alpine-slim AS app
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=packed /models /site/models
+COPY --from=page /web/dist /site

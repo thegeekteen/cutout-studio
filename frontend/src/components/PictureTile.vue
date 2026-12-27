@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { image, look, type Picture } from '../api'
 import { done, pixels, remove, rename, retry, sizeText, steps, warnings } from '../store'
+import Pic from './Pic.vue'
 
 const props = defineProps<{ picture: Picture; selected: boolean }>()
 defineEmits<{ open: []; select: [MouseEvent] }>()
@@ -21,10 +22,10 @@ function named(e: Event) {
 <template>
   <li class="tile" :class="{ selected }">
     <button v-if="p.status === 'ready'" type="button" class="face mat" :aria-label="`Open ${p.name}`" @click="$emit('open')">
-      <img :src="p.kind === 'photo' ? look(p, 600) : image(p, 'preview')" alt="" loading="lazy" />
+      <Pic :src="p.kind === 'photo' ? look(p, 600) : image(p, 'preview')" alt="" lazy />
     </button>
     <div v-else class="face mat waiting" :class="p.status">
-      <img :src="image(p, 'thumb')" alt="" />
+      <Pic :src="image(p, 'thumb')" alt="" />
       <div class="state">
         <template v-if="p.status === 'failed'">
           <strong>Did not work</strong>

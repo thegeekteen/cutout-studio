@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { Kind, Photo, Project, Sticker } from '../api'
+import { api, type Kind, type Photo, type Project, type Sticker } from '../api'
 import { VIEWS, home, inside, show, swap, toProjects, view } from '../route'
-import { addFiles, changeSome, chosen, moving, naming, newSheet, question, remove, state, svgToo, waiting } from '../store'
+import { addFiles, changeSome, chosen, get, moving, naming, newSheet, question, remove, state, svgToo, waiting } from '../store'
+import ModelsPanel from './ModelsPanel.vue'
 import PhotoDetail from './PhotoDetail.vue'
 import PhotoPanel from './PhotoPanel.vue'
 import PictureDetail from './PictureDetail.vue'
@@ -52,8 +53,7 @@ function select(id: string, e: MouseEvent) {
 }
 const everything = () => (chosen.value = new Set(pictures.value.map((p) => p.id)))
 const nothing = () => (chosen.value = new Set())
-const zip = (of?: { id: string }[]) =>
-  `/api/download.zip?project=${state.project}&kind=${view.value}&svg=${svgToo.value}${of ? `&ids=${of.map((p) => p.id).join(',')}` : ''}`
+const zip = (of?: { id: string }[]) => get(() => api.downloadSome(state.project, view.value, svgToo.value, of?.map((p) => p.id) ?? null))
 
 const forSheet = computed(() => (selectedReady.value.length ? selectedReady.value : ready.value))
 const openSheet = computed(() => state.sheets.find((s) => `sheet/${s.id}` === inside.value))
@@ -102,7 +102,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
     <span class="grow" />
     <button type="button" class="btn" :class="{ main: !ready.length }" aria-label="Add pictures" @click="picker?.click()">Add<span class="long">&nbsp;{{ view === 'photo' ? 'photos' : 'pictures' }}</span></button>
     <button v-if="ready.length && view === 'sticker'" type="button" class="btn" :disabled="making" @click="makeSheet"><span class="long">New sticker sheet</span><span class="short">Sheet</span></button>
-    <a v-if="ready.length" class="btn main" :href="zip()" download>Download<span class="long">&nbsp;all ({{ ready.length }})</span></a>
+    <button v-if="ready.length" type="button" class="btn main" @click="zip()">Download<span class="long">&nbsp;all ({{ ready.length }})</span></button>
     <ProjectMenu v-if="project" :project="project" @gone="toProjects" />
     <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden @change="picked" />
   </header>
@@ -135,9 +135,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
         <button v-if="pictures.length" type="button" class="btn" @click="everything">Select all</button>
       </div>
       <label v-if="view === 'sticker'" class="switch svg"><input v-model="svgToo" type="checkbox" /><span>Add cut lines (SVG) to downloads</span></label>
-      <p v-if="state.health" class="hint device">
-        {{ state.health.device === 'gpu' ? 'Using the graphics card.' : 'Using the processor. Each sticker takes one to two minutes.' }}
-      </p>
+      <ModelsPanel :selected="selected" />
     </aside>
   </main>
   <main v-else-if="state.defaults" class="empty">
@@ -155,7 +153,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
     <span class="grow" />
     <button v-if="selectedReady.length && view === 'sticker'" type="button" class="btn" :disabled="making" @click="makeSheet"><span class="long">Make a sheet</span><span class="short">Sheet</span></button>
     <button type="button" class="btn" @click="moving = selected">Move</button>
-    <a v-if="selectedReady.length" class="btn" :href="zip(selectedReady)" download>Download</a>
+    <button v-if="selectedReady.length" type="button" class="btn" @click="zip(selectedReady)">Download</button>
     <button type="button" class="btn danger" @click="remove(selected)">Remove</button>
   </div>
 
