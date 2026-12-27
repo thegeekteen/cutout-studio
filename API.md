@@ -23,8 +23,18 @@ PhotoSettings {
   color: "#rrggbb"
 }
 
+Project {
+  id: string
+  name: string                                   // no two are the same
+  stickers, photos, sheets: number
+  ready: number                                  // finished pictures
+  busy: number                                   // queued or being worked on
+  faces: [{id, kind, status, revision}]          // the first four pictures
+}
+
 Picture {
   id: string
+  project: string
   kind: "sticker" | "photo"                      // a photo only gets a better quality, another background, or both
   name: string                                   // file name without extension
   status: "queued" | "processing" | "ready" | "failed"
@@ -63,14 +73,20 @@ Stroke {
 | Method and path | Body | Returns |
 |---|---|---|
 | GET /api/health | | `{device: "gpu"\|"cpu", ready: bool, message: string\|null}`. `ready` false while model files download (message says so) or if loading failed |
-| GET /api/pictures | | `{pictures: Picture[], defaults: {sticker: Settings, photo: PhotoSettings}}` |
-| POST /api/pictures | query `kind` (default sticker); multipart, field `files` (repeated); JPG, PNG, WebP | `{pictures: Picture[], rejected: [{name, reason}]}` (`pictures` = the new ones) |
+| GET /api/projects | | `{projects: Project[]}`, last changed first |
+| POST /api/projects | `{name}` | Project. New pictures in it start with the settings used last anywhere |
+| PATCH /api/projects/{id} | `{name}` | Project |
+| DELETE /api/projects/{id} | | 204. Everything in it goes too, unfinished pictures are cancelled |
+| POST /api/projects/{id}/duplicate | | Project: a full copy. Unfinished pictures are queued again in the copy |
+| POST /api/projects/{id}/move | `{ids: string[]}` | Project: these pictures are now in it. They leave the sheets of the old project |
+| GET /api/projects/{id}/download.zip | query `svg=true` (optional) | zip of all that is finished, in `Stickers/`, `Sheets/` and `Photos/` |
+| GET /api/pictures | query `project` | `{pictures: Picture[], defaults: {sticker: Settings, photo: PhotoSettings}}` of that project |
+| POST /api/pictures | query `project`, `kind` (default sticker); multipart, field `files` (repeated); JPG, PNG, WebP | `{pictures: Picture[], rejected: [{name, reason}]}` (`pictures` = the new ones) |
 | GET /api/pictures/{id} | | Picture |
 | PATCH /api/pictures/{id} | `{settings?: Partial<Settings>, name?: string, nothing_missing?: true}` | Picture. `nothing_missing` clears `missing`. A photo goes back to `queued` when the change needs a model that has not run for it yet |
 | DELETE /api/pictures/{id} | | 204 |
-| DELETE /api/pictures | | 204 (removes all) |
-| PATCH /api/settings | `{kind, ids, settings: Partial<...>}` | `{pictures, defaults}`: changes these fields on the named pictures of that kind, and in the defaults for new ones |
-| POST /api/pictures/{id}/sticker | | Picture: a new sticker made of this photo, brush work included |
+| PATCH /api/settings | `{project, kind, ids, settings: Partial<...>}` | `{pictures, defaults}`: changes these fields on the named pictures of that kind and project, and in the defaults for new ones |
+| POST /api/pictures/{id}/sticker | | Picture: a new sticker made of this photo, in the same project, brush work included |
 | GET /api/pictures/{id}/look.webp | query `most` (50 .. 3200, longest side in pixels) | the finished photo (photos only, ready only) |
 | GET /api/pictures/{id}/before.png | | the picture as it came, at most 3200 px (photos) |
 | POST /api/pictures/remove | `{ids: string[]}` | 204. Also cancels: queued or running pictures just go away |
@@ -84,10 +100,10 @@ Stroke {
 | PUT /api/pictures/{id}/strokes | `{strokes: Stroke[]}` (the whole list, replaces the saved one; `[]` undoes all) | Picture (takes about two seconds) |
 | GET /api/pictures/{id}/download | | full-size PNG, 300 dpi (photos: PNG or JPG), attachment |
 | GET /api/pictures/{id}/cut.svg | | the cut line, same size as the PNG, attachment |
-| GET /api/download.zip | query `kind` (default sticker), `svg=true`, `ids=a,b` (all optional) | zip of the ready pictures, with cut lines if asked |
+| GET /api/download.zip | query `project`; optional `kind` (default sticker), `svg=true`, `ids=a,b` | zip of the ready pictures, with cut lines if asked |
 | GET /api/pictures/{id}/sticker.png | query `size` (inches) | the finished sticker at that size, for the sheet editor |
-| GET /api/sheets | | `{sheets: [{id, name, pages, count, revision, pictures}]}` |
-| POST /api/sheets | `{ids: string[], paper}` | Sheet: new, arranged at 3 in |
+| GET /api/sheets | query `project` | `{sheets: [{id, project, name, pages, count, revision, pictures}]}` |
+| POST /api/sheets | `{project, ids: string[], paper}` | Sheet: new, arranged at 3 in |
 | GET /api/sheets/{id} | | Sheet: the above plus `paper, gap_mm, corners, page_sizes` and `items: [{id, picture, page, x, y, size_in, angle, w, h, touches, outside, corner}]`. `x, y` = middle in inches, `angle` clockwise |
 | PATCH /api/sheets/{id} | any of `name, paper, gap_mm, corners, pages, items` | Sheet |
 | POST /api/sheets/{id}/add | `{ids, size_in}` | Sheet: new stickers in free places, the others stay |
@@ -98,4 +114,4 @@ Stroke {
 
 Errors: `{detail: string}` with 4xx.
 
-Poll `GET /api/pictures` (about every 1.5 s) while any picture is queued or processing.
+Poll `GET /api/projects`, and `GET /api/pictures` of the open project, about every 1.5 s while any picture is queued or processing.
