@@ -583,3 +583,100 @@ def test_deleting_a_project_while_the_queue_runs(web, three, engine, tmp_path):
     assert left == [kept] and not list((tmp_path / "sheets").iterdir())
     assert [f.stem for f in (tmp_path / "projects").iterdir()] == [other]
     assert web.post(f"/api/pictures?project={web.project}", files=[("files", ("a.jpg", picture()))]).status_code == 404
+
+
+def test_moving(web, three, engine, tmp_path):
+    two = project(web, "Dogs")
+    add(web, ("a.jpg", picture()), to=two)
+    s = new_sheet(web, three)
+    old = sheets(web)[0]["revision"]
+    move = lambda ids, to: web.post(f"/api/projects/{to}/move", json={"ids": ids})
+    assert move([three[0], "unknown"], two).json()["stickers"] == 2
+    assert [p["name"] for p in pictures(web, two)["pictures"]] == ["a (2)", "a"]     # in the order they were added
+    assert [p["id"] for p in pictures(web)["pictures"]] == three[1:]
+    now = sheets(web)[0]
+    assert now["pictures"] == sorted(three[1:]) and now["revision"] != old
+    assert new_sheet(web, three, two)["pictures"] == [three[0]]
+    with again(tmp_path, engine) as new:
+        assert [len(pictures(new, q)["pictures"]) for q in (web.project, two)] == [2, 2]
+        assert sheets(new, web.project)[0]["count"] == 2
+    move([three[0]], web.project)                                                    # by mistake: back to its place
+    assert web.get(f"/api/sheets/{s['id']}").json()["items"] == s["items"]
+    assert move(three, "nope").status_code == 404
+
+    engine.gate.clear()
+    busy = add(web, ("z.jpg", picture()))["pictures"][0]["id"]
+    wait(web, busy, "processing")
+    assert move([busy], two).json()["busy"] >= 1
+    engine.gate.set()
+    assert wait(web, busy)["project"] == two
+    assert json.loads((tmp_path / "pictures" / busy / "picture.json").read_text())["project"] == two
+
+
+def test_duplicate_is_a_real_copy(web, three, engine, tmp_path):
+    shot = photo(web, background="remove")
+    web.put(f"/api/pictures/{three[0]}/strokes", json={"strokes": [{"mode": "erase", "box": [0, 0, 5000, 300]}]})
+    s = new_sheet(web, three)
+    engine.jobs.clear()
+    copy = web.post(f"/api/projects/{web.project}/duplicate").json()
+    assert (copy["name"], copy["stickers"], copy["photos"], copy["sheets"], copy["busy"]) == ("Party copy", 3, 1, 1, 0)
+    assert engine.jobs == []
+    old, new = pictures(web)["pictures"], pictures(web, copy["id"])["pictures"]
+    same = lambda ps: [{k: v for k, v in p.items() if k not in ("id", "project")} for p in ps]
+    assert same(old) == same(new) and not {p["id"] for p in old} & {p["id"] for p in new}
+    [c] = sheets(web, copy["id"])
+    items = web.get(f"/api/sheets/{c['id']}").json()["items"]
+    assert [(i["x"], i["y"]) for i in items] == [(i["x"], i["y"]) for i in s["items"]]
+    assert {i["picture"] for i in items} == {p["id"] for p in new[:3]}
+
+    file = lambda pid: web.get(f"/api/pictures/{pid}/download").content
+    was = file(three[0])
+    assert file(new[0]["id"]) == was
+    web.put(f"/api/pictures/{new[0]['id']}/strokes", json={"strokes": []})
+    assert file(new[0]["id"]) != was and file(three[0]) == was
+    web.delete(f"/api/projects/{web.project}")
+    assert file(new[1]["id"]) and web.get(f"/api/pictures/{new[3]['id']}/look.webp").status_code == 200
+    with again(tmp_path, engine) as later:
+        assert same(pictures(later, copy["id"])["pictures"])[1:] == same(new)[1:]
+    assert shot["id"] not in {p["id"] for p in new}
+
+
+def test_duplicate_with_unfinished_pictures(web, engine):
+    engine.gate.clear()
+    ids = [p["id"] for p in add(web, ("a.jpg", picture()), ("b.jpg", picture()))["pictures"]]
+    wait(web, ids[0], "processing")
+    copy = web.post(f"/api/projects/{web.project}/duplicate").json()
+    assert copy["busy"] == 2
+    engine.gate.set()
+    for p in pictures(web, copy["id"])["pictures"]:
+        assert wait(web, p["id"])["width_in"]
+
+
+def test_duplicate_on_a_full_disk(web, three, tmp_path, monkeypatch):
+    import errno
+    real, n = st.shutil.copytree, []
+
+    def full(*a, **k):
+        n.append(1)
+        if len(n) == 2:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(*a, **k)
+    monkeypatch.setattr(st.shutil, "copytree", full)
+    r = web.post(f"/api/projects/{web.project}/duplicate")
+    assert r.status_code == 409 and "room" in r.json()["detail"]
+    assert {f.name for f in (tmp_path / "pictures").iterdir()} == set(three)
+    assert len(web.get("/api/projects").json()["projects"]) == 1
+
+
+def test_whole_project_in_one_zip(web, three):
+    url = f"/api/projects/{web.project}/download.zip"
+    photo(web)
+    for _ in range(2):
+        s = new_sheet(web, three * 12)
+        assert s["pages"] > 1
+        web.patch(f"/api/sheets/{s['id']}", json={"name": "Fun"})
+    names = unzipped(web, url).namelist()
+    assert {"Stickers/a.png", "Stickers/b.png", "Stickers/c.png", "Photos/cat.jpg", "Sheets/Fun page 1.png", "Sheets/Fun (2) page 2.png"} <= set(names)
+    assert len(names) == len(set(names)) == 4 + 2 * s["pages"]
+    assert "Sheets/Fun page 1.svg" in unzipped(web, f"{url}?svg=true").namelist()
+    assert web.get(f"/api/projects/{project(web, 'Empty')}/download.zip").status_code == 409

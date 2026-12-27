@@ -3,15 +3,17 @@
 Pictures and sheets only carry the id of their project. Their files stay where they are, so moving
 one to another project is a small change.
 """
+import errno
 import json
 import logging
+import shutil
 import threading
 import time
 import uuid
 from pathlib import Path
 
 from .sheet import Sheets
-from .studio import DEFAULTS, Picture, Studio, clean_name, free_name, save_json
+from .studio import DEFAULTS, Picture, Refused, Studio, clean_name, free_name, save_json
 
 log = logging.getLogger("cutout")
 
@@ -100,6 +102,49 @@ class Projects:
             for s in self.sheets_of(q["id"]):
                 self.sheets.remove(s)
             (self.root / f"{q['id']}.json").unlink(missing_ok=True)
+
+    def move(self, q: dict, pictures: list[Picture]):
+        """Into this project. They leave the sheets of the old one, see Sheets.picture."""
+        with self.lock:
+            if q["id"] not in self.all:
+                raise Refused("That project is gone.")
+            for p in sorted(pictures, key=lambda p: p.added):
+                if p.project != q["id"]:
+                    self.studio.move(p, q["id"])
+            self.touch(q["id"])
+
+    def duplicate(self, q: dict) -> dict:
+        qid = uuid.uuid4().hex[:12]
+        pictures = self.studio.of(q["id"])
+        jobs = [self.studio.pool.submit(self.studio.copy_of, p, qid) for p in pictures]
+        copies, wrong = [], None
+        for job in jobs:  # all of them, also after an error: they have to be cleaned up
+            try:
+                copies.append(job.result())
+            except OSError as e:
+                wrong = e
+        try:
+            if wrong:
+                raise wrong
+            with self.lock:
+                if q["id"] not in self.all:
+                    raise Refused("That project is gone.")
+                new = self._make(qid, f"{q['name']} copy", q["defaults"])
+                for c in filter(None, copies):
+                    self.studio.keep(c)
+                for s in self.sheets_of(q["id"]):
+                    self.sheets.copy(s, qid, {p.id: c.id for p, c in zip(pictures, copies) if c})
+                return new
+        except (OSError, Refused) as e:
+            if qid in self.all:
+                self.remove(self.all[qid])
+            for c in filter(None, copies):
+                shutil.rmtree(c.folder, ignore_errors=True)
+            if isinstance(e, Refused):
+                raise
+            log.error("copying %s failed: %s", q["name"], e)
+            raise Refused("There is not enough room on the disk for a copy." if e.errno == errno.ENOSPC
+                          else "The copy did not work. Nothing was changed.") from e
 
     # ---------- for the user ----------
 

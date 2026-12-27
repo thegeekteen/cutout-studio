@@ -308,7 +308,7 @@ class Studio:
         rgba.thumbnail((500, 500))
         rgba.save(folder / "thumb.png")
 
-        return self._queue(Picture(
+        return self.keep(Picture(
             folder, id=pid, project=project, kind=kind, name=self._free_name(clean_name(Path(filename).stem), project, kind),
             added=time.time(), settings=dict(settings), facts={"own_alpha": own, "input": list(src.size)}))
 
@@ -328,9 +328,48 @@ class Studio:
             p = Picture(folder, id=pid, project=photo.project, name=self._free_name(photo.name, photo.project, "sticker"),
                         added=time.time(), settings=dict(settings), strokes=list(photo.strokes),
                         facts={k: photo.facts[k] for k in ("own_alpha", "input")})
-        return self._queue(p)
+        return self.keep(p)
 
-    def _queue(self, p: Picture) -> Picture:
+    def copy_of(self, p: Picture, project: str) -> Picture | None:
+        """For another project; `keep` puts it in the list. Real copies: the files are rewritten in place."""
+        pid = uuid.uuid4().hex[:12]
+        folder = self.root / pid
+        with p.lock:
+            if p.deleted:
+                return None
+            data = json.loads(json.dumps({k: getattr(p, k) for k in p.KEEP}))
+            folder.mkdir()
+            try:
+                done = p.status == "ready"
+                if done:
+                    # without picture.json, a folder is cleaned up at the next start
+                    shutil.copytree(p.folder, folder, dirs_exist_ok=True, ignore=shutil.ignore_patterns("picture.*"))
+                if not done or p.status != "ready":  # the models may be writing in there: do it anew
+                    shutil.rmtree(folder)
+                    folder.mkdir()
+                    names = ["input.png", "input_view.png", "input_alpha.png", "thumb.png"]
+                    for f in [*p.folder.glob("original.*"), *map(p.file, names)]:
+                        if f.exists():
+                            shutil.copyfile(f, folder / f.name)
+                    data["facts"] = {k: data["facts"][k] for k in ("own_alpha", "input")}
+                    data["status"] = "failed" if data["status"] == "failed" else "queued"
+            except OSError:
+                shutil.rmtree(folder, ignore_errors=True)
+                if p.deleted:
+                    return None
+                raise
+        copy = Picture(folder, **{**data, "id": pid, "project": project})
+        if copy.status == "ready" and copy.lacks():  # its settings had just been changed
+            copy.status = "queued"
+        return copy
+
+    def move(self, p: Picture, project: str):
+        name = self._free_name(p.name, project, p.kind)
+        with p.lock:
+            p.name, p.project = name, project
+            p.save()
+
+    def keep(self, p: Picture) -> Picture:
         p.save()
         with self.wake:
             self.pictures[p.id] = p

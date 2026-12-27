@@ -224,6 +224,15 @@ class Sheets:
             s["pages"] = max([s["pages"], *(i["page"] for i in s["items"])])
             self._save(s)
 
+    def copy(self, s: dict, project: str, ids: dict[str, str]):
+        """For a copied project. `ids`: which picture became which."""
+        with self.lock:
+            new = json.loads(json.dumps(s))
+            new |= {"id": uuid.uuid4().hex[:12], "project": project,
+                    "items": [{**i, "picture": ids[i["picture"]]} for i in new["items"] if i["picture"] in ids]}
+            self.all[new["id"]] = new
+            self._save(new)
+
     def remove(self, s: dict):
         with self.lock:
             self.all.pop(s["id"], None)

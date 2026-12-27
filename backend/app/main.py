@@ -19,7 +19,7 @@ from .engine import Engine
 from .imaging import DPI, MAX_IN, cut_line
 from .project import Projects
 from .sheet import MOST, Sheets, drawn
-from .studio import VIEW, Picture, Refused, Studio, png_bytes
+from .studio import VIEW, Picture, Refused, Studio, free_name, png_bytes
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 MAX_FILE = 60 * 1024 * 1024
@@ -205,6 +205,34 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
     def remove_project(qid: str):
         """With everything in it. What is still being worked on is cancelled."""
         projects.remove(project(qid))
+
+    @app.post("/api/projects/{qid}/duplicate")
+    def duplicate_project(qid: str):
+        q = project(qid)
+        return projects.public(made(lambda: projects.duplicate(q)))
+
+    @app.post("/api/projects/{qid}/move")
+    def move(qid: str, body: Ids):
+        """Pictures from other projects into this one."""
+        q = project(qid)
+        made(lambda: projects.move(q, [p for i in set(body.ids) if (p := studio.pictures.get(i))]))
+        return projects.public(q)
+
+    @app.get("/api/projects/{qid}/download.zip")
+    def download_project(qid: str, svg: bool = False):
+        """Everything that is finished, in a folder for each kind."""
+        q = project(qid)
+        inside = lambda folder, files: [(f"{folder}/{name}", data) for name, data in files]
+        some = [lambda p=p, folder=folder: inside(folder, p.files(svg))
+                for kind, folder in (("sticker", "Stickers"), ("photo", "Photos")) for p in finished(qid, kind)]
+        pages, taken = [], []
+        for s in projects.sheets_of(qid):
+            taken.append(free_name(s["name"], taken))  # two sheets may have the same name
+            for n in sorted({i["page"] for i in sheets.live(s)}):
+                pages.append(lambda s=s, n=n, name=taken[-1]: inside("Sheets", page_files(s, n, svg, name)))
+        if not some and not pages:
+            raise HTTPException(409, "Nothing is finished in this project yet.")
+        return zipped(f"{q['name']}.zip", studio, some, pages)
 
     # ---------- pictures ----------
 
@@ -409,9 +437,10 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
             raise HTTPException(409, "There is nothing on this sheet yet.")
         return pages
 
-    def page_files(s: dict, n: int, svg: bool) -> list[tuple[str, bytes]]:
+    def page_files(s: dict, n: int, svg: bool, name: str = "") -> list[tuple[str, bytes]]:
         out = sheets.draw(s, n, DPI)
-        name = s["name"] if s["pages"] == 1 else f"{s['name']} page {n}"
+        name = name or s["name"]
+        name = name if s["pages"] == 1 else f"{name} page {n}"
         files = [(f"{name}.png", png_bytes(out, 4, dpi=(DPI, DPI)))]
         return files + [(f"{name}.svg", cut_line(np.asarray(out.getchannel("A")), DPI).encode())] if svg else files
 
@@ -428,8 +457,7 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
         pages = filled(s)
         if len(pages) == 1 and not svg:
             return sent(*made(lambda: page_files(s, pages[0], False))[0])
-        # one page at a time: drawing a page already uses the pool
-        return zipped(f"{s['name']}.zip", None, [lambda n=n: page_files(s, n, svg) for n in pages])
+        return zipped(f"{s['name']}.zip", studio, [], [lambda n=n: page_files(s, n, svg) for n in pages])
 
     page = page or Path(os.environ.get("CUTOUT_PAGE", "/srv/page"))
     if page.is_dir():
@@ -478,20 +506,20 @@ class _Pipe:
         return out
 
 
-def zipped(name: str, studio: Studio | None, jobs: list) -> StreamingResponse:
-    return StreamingResponse(_zip(studio, jobs), media_type="application/zip", headers={"Content-Disposition": attachment(name)})
+def zipped(name: str, studio: Studio, jobs: list, slow: list | None = None) -> StreamingResponse:
+    return StreamingResponse(_zip(studio, jobs, slow or []), media_type="application/zip", headers={"Content-Disposition": attachment(name)})
 
 
-def _zip(studio: Studio | None, jobs: list):
-    """Each job makes a list of (name, bytes)."""
+def _zip(studio: Studio, jobs: list, slow: list):
+    """Each job makes a list of (name, bytes). The slow ones, pages of a sheet, use the pool themselves:
+    they run one at a time and outside it, or they could wait for each other for ever."""
     pipe, todo, busy = _Pipe(), deque(jobs), deque()
     with zipfile.ZipFile(pipe, "w", zipfile.ZIP_STORED) as z:
-        while todo or busy:
+        while todo or busy or slow:
             while todo and len(busy) < 4:  # a few at a time: each one is large in memory
-                job = todo.popleft()
-                busy.append(studio.pool.submit(job).result if studio else job)
+                busy.append(studio.pool.submit(todo.popleft()))
             try:
-                for name, data in busy.popleft()():
+                for name, data in busy.popleft().result() if busy else slow.pop(0)():
                     z.writestr(name, data)
             except (Refused, OSError):  # deleted or emptied meanwhile
                 continue
