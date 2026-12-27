@@ -1,4 +1,5 @@
 import io
+import json
 import threading
 import time
 import zipfile
@@ -64,11 +65,40 @@ def engine():
 @pytest.fixture
 def web(tmp_path, engine):
     with TestClient(create_app(tmp_path, engine), base_url="http://localhost:8700") as c:
+        c.project = project(c)
         yield c
 
 
-def add(web, *files, kind="sticker"):
-    r = web.post(f"/api/pictures?kind={kind}", files=[("files", f) for f in files])
+def project(web, name="Party"):
+    return web.post("/api/projects", json={"name": name}).json()["id"]
+
+
+def pictures(web, of=None):
+    r = web.get(f"/api/pictures?project={of or web.project}")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def sheets(web, of=None):
+    return web.get(f"/api/sheets?project={of or web.project}").json()["sheets"]
+
+
+def new_sheet(web, ids, of=None):
+    r = web.post("/api/sheets", json={"project": of or web.project, "ids": ids})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def unzipped(web, url):
+    r = web.get(url)
+    assert r.status_code == 200, r.text
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert z.testzip() is None
+    return z
+
+
+def add(web, *files, kind="sticker", to=None):
+    r = web.post(f"/api/pictures?project={to or web.project}&kind={kind}", files=[("files", f) for f in files])
     assert r.status_code == 200
     return r.json()
 
@@ -135,8 +165,8 @@ def test_settings_for_several_and_zip(web):
     for i in ids:
         wait(web, i)
     web.patch(f"/api/pictures/{ids[1]}", json={"settings": {"outline_mm": 2}})
-    s = web.get("/api/pictures").json()["defaults"]["sticker"] | {"size_in": 2, "color": "#ff0000"}
-    some = lambda ids, change: web.patch("/api/settings", json={"kind": "sticker", "ids": ids, "settings": change})
+    s = pictures(web)["defaults"]["sticker"] | {"size_in": 2, "color": "#ff0000"}
+    some = lambda ids, change: web.patch("/api/settings", json={"project": web.project, "kind": "sticker", "ids": ids, "settings": change})
     got = some(ids, {"size_in": 2, "color": "#ff0000"}).json()
     assert [p["settings"]["outline_mm"] for p in got["pictures"]] == [5, 2, 5]  # its own thickness stays
     assert some(ids, {"color": "red"}).status_code == 422
@@ -144,7 +174,7 @@ def test_settings_for_several_and_zip(web):
     got = some(ids[2:], {"smooth": 0}).json()     # the others are left alone
     assert [p["settings"]["smooth"] for p in got["pictures"]] == [50, 50, 0]
     some(ids[2:], {"smooth": 50})
-    r = web.get("/api/download.zip")
+    r = web.get(f"/api/download.zip?project={web.project}")
     z = zipfile.ZipFile(io.BytesIO(r.content))
     assert z.testzip() is None
     assert sorted(z.namelist()) == ["hero (2).png", "hero.png", "Ünï.png"]
@@ -195,14 +225,12 @@ def test_rename_delete_and_bad_input(web):
     assert web.put(f"{url}/strokes", json={"strokes": [{"mode": "erase"}]}).status_code == 422
     assert web.delete(url).status_code == 204
     assert web.get(url).status_code == 404
-    assert web.delete("/api/pictures").status_code == 204
-    assert web.get("/api/pictures").json()["pictures"] == []
 
 
 def test_other_websites_are_refused(web):
-    assert web.get("/api/pictures", headers={"host": "evil.example"}).status_code == 403
-    assert web.delete("/api/pictures", headers={"origin": "https://evil.example"}).status_code == 403
-    assert web.get("/api/pictures", headers={"origin": "http://localhost:8700"}).status_code == 200
+    assert web.get("/api/projects", headers={"host": "evil.example"}).status_code == 403
+    assert web.delete(f"/api/projects/{web.project}", headers={"origin": "https://evil.example"}).status_code == 403
+    assert web.get("/api/projects", headers={"origin": "http://localhost:8700"}).status_code == 200
 
 
 def test_remove_many_and_cancel(web, engine, tmp_path):
@@ -212,7 +240,7 @@ def test_remove_many_and_cancel(web, engine, tmp_path):
     t = time.time()
     assert web.post("/api/pictures/remove", json={"ids": ids[:3] + ["unknown"]}).status_code == 204
     assert time.time() - t < 0.5              # does not wait for the step that is running
-    assert [p["id"] for p in web.get("/api/pictures").json()["pictures"]] == ids[3:]
+    assert [p["id"] for p in pictures(web)["pictures"]] == ids[3:]
     engine.gate.set()
     wait(web, ids[3])
     wait(web, ids[4])
@@ -248,7 +276,7 @@ def pages_of(web, sheet):
 @pytest.mark.parametrize("gap,mode", [(3, {"mode": "size", "size_in": 2.5}), (0, {"mode": "size", "size_in": 4}), (5, {"mode": "fit"})])
 def test_arranged_stickers_never_overlap(web, three, gap, mode):
     import cv2
-    s = web.post("/api/sheets", json={"ids": three * 4}).json()
+    s = new_sheet(web, three * 4)
     web.patch(f"/api/sheets/{s['id']}", json={"gap_mm": gap})
     s = web.post(f"/api/sheets/{s['id']}/arrange", json=mode).json()
     assert len(s["items"]) == 12 and not any(i["touches"] or i["corner"] or i["outside"] for i in s["items"])
@@ -271,7 +299,7 @@ def test_arranged_stickers_never_overlap(web, three, gap, mode):
 
 
 def test_a_sheet_is_kept_with_every_change(web, three, tmp_path, engine):
-    s = web.post("/api/sheets", json={"ids": three}).json()
+    s = new_sheet(web, three)
     items = s["items"]
     items[0] |= {"x": 3.5, "y": 8, "angle": 33.5, "size_in": 2}
     got = web.patch(f"/api/sheets/{s['id']}", json={"name": "Party", "items": items, "pages": 2}).json()
@@ -279,15 +307,15 @@ def test_a_sheet_is_kept_with_every_change(web, three, tmp_path, engine):
         back = again.get(f"/api/sheets/{s['id']}").json()
         assert back["name"] == "Party" and back["pages"] == 2
         assert back["items"] == got["items"] and back["items"][0]["angle"] == 33.5
-        assert [q["name"] for q in again.get("/api/sheets").json()["sheets"]] == ["Party"]
+        assert [q["name"] for q in sheets(again, web.project)] == ["Party"]
     assert web.get(f"/api/sheets/{s['id']}/preview.png").status_code == 200
     assert web.delete(f"/api/sheets/{s['id']}").status_code == 204
-    assert web.get("/api/sheets").json()["sheets"] == []
+    assert sheets(web) == []
     assert not list((tmp_path / "sheets").iterdir())
 
 
 def test_a_moved_sticker_prints_where_it_was_put(web, three):
-    s = web.post("/api/sheets", json={"ids": three[:1]}).json()
+    s = new_sheet(web, three[:1])
     im = opened(web.get(f"/api/pictures/{three[0]}/sticker.png?size=3"))   # what the editor shows
     assert im.width / im.height == pytest.approx(s["items"][0]["w"] / s["items"][0]["h"], abs=0.01)
     one = s["items"][0] | {"x": 4, "y": 5, "angle": 0}
@@ -301,7 +329,7 @@ def test_a_moved_sticker_prints_where_it_was_put(web, three):
 
 
 def test_problems_are_reported(web, three):
-    s = web.post("/api/sheets", json={"ids": three}).json()
+    s = new_sheet(web, three)
     a, b, c = s["items"]
     a |= {"x": 3.5, "y": 3, "angle": 0}
     b |= {"x": 4.0, "y": 3.5, "angle": 0}
@@ -315,7 +343,7 @@ def test_problems_are_reported(web, three):
 
 
 def test_adding_moves_nothing_and_removed_pictures_leave(web, three):
-    s = web.post("/api/sheets", json={"ids": three[:2]}).json()
+    s = new_sheet(web, three[:2])
     turned = [s["items"][0] | {"angle": 20, "x": 3.5, "y": 2.5}, s["items"][1] | {"x": 3.5, "y": 7}]
     web.patch(f"/api/sheets/{s['id']}", json={"items": turned})
     got = web.post(f"/api/sheets/{s['id']}/add", json={"ids": [three[2]] * 5, "size_in": 2}).json()
@@ -335,7 +363,7 @@ def test_cut_lines_and_chosen_downloads(web):
         wait(web, i)
     r = web.get(f"/api/pictures/{ids[0]}/cut.svg")
     assert r.headers["content-type"].startswith("image/svg") and 'filename="a.svg"' in r.headers["content-disposition"]
-    z = zipfile.ZipFile(io.BytesIO(web.get(f"/api/download.zip?svg=true&ids={ids[1]}").content))
+    z = zipfile.ZipFile(io.BytesIO(web.get(f"/api/download.zip?project={web.project}&svg=true&ids={ids[1]}").content))
     assert sorted(z.namelist()) == ["b.png", "b.svg"]
 
 
@@ -367,7 +395,7 @@ def test_failure_while_finishing_is_shown_and_can_be_retried(web, monkeypatch):
 
 def photo(web, data=None, name="cat.jpg", **settings):
     if settings:
-        web.patch("/api/settings", json={"kind": "photo", "ids": [], "settings": settings})
+        web.patch("/api/settings", json={"project": web.project, "kind": "photo", "ids": [], "settings": settings})
     return wait(web, add(web, (name, data or picture()), kind="photo")["pictures"][0]["id"])
 
 
@@ -382,7 +410,7 @@ def test_photo_is_only_improved(web, engine):
     assert opened(web.get(f"{url}/before.png")).size == (300, 400)
     for path in ("preview.png", "sticker.png?size=3", "cut.svg", "base.png"):
         assert web.get(f"{url}/{path}").status_code == 409
-    assert web.post("/api/sheets", json={"ids": [p["id"]]}).status_code == 409
+    assert web.post("/api/sheets", json={"project": web.project, "ids": [p["id"]]}).status_code == 409
     # half the size needs no model, and neither does going back to the original
     for quality, size in ((2, (600, 800)), (1, (300, 400))):
         assert web.patch(url, json={"settings": {"quality": quality}}).json()["status"] == "ready"
@@ -452,15 +480,15 @@ def test_photos_and_stickers_keep_apart(web, tmp_path, engine):
     b = photo(web, name="a.jpg", quality=2)
     assert a["name"] == b["name"] == "a"
     both = [a["id"], b["id"]]
-    web.patch("/api/settings", json={"kind": "photo", "ids": both, "settings": {"color": "#00ff00"}})
-    now = {p["id"]: p["settings"]["color"] for p in web.get("/api/pictures").json()["pictures"]}
+    web.patch("/api/settings", json={"project": web.project, "kind": "photo", "ids": both, "settings": {"color": "#00ff00"}})
+    now = {p["id"]: p["settings"]["color"] for p in pictures(web)["pictures"]}
     assert now == {a["id"]: "#ffffff", b["id"]: "#00ff00"}
     for kind, name in (("sticker", "a.png"), ("photo", "a.jpg")):
-        z = zipfile.ZipFile(io.BytesIO(web.get(f"/api/download.zip?kind={kind}").content))
+        z = zipfile.ZipFile(io.BytesIO(web.get(f"/api/download.zip?project={web.project}&kind={kind}").content))
         assert z.namelist() == [name]
     assert web.patch(f"/api/pictures/{b['id']}", json={"settings": {"outline": True}}).status_code == 422
     with TestClient(create_app(tmp_path, engine), base_url="http://localhost:8700") as again:
-        got = again.get("/api/pictures").json()
+        got = pictures(again, web.project)
         assert [p["kind"] for p in got["pictures"]] == ["sticker", "photo"]
         assert got["defaults"]["photo"] == {"quality": 2, "background": "keep", "color": "#00ff00"}
 
@@ -473,3 +501,85 @@ def test_photo_settings_changed_while_it_is_worked_on(web, engine):
     engine.gate.set()
     p = wait(web, pid)
     assert engine.jobs == ["upscale", "mask"] and p["editor_width"]
+
+
+# ---------- projects ----------
+
+def again(tmp_path, engine):
+    return TestClient(create_app(tmp_path, engine), base_url="http://localhost:8700")
+
+
+def test_everything_from_before_goes_into_one_project(web, three, tmp_path, engine):
+    s = new_sheet(web, three)
+    before = {(i, f.name): f.stat().st_mtime for i in three for f in (tmp_path / "pictures" / i).iterdir() if f.name != "picture.json"}
+    for f in [*(tmp_path / "pictures").glob("*/picture.json"), *(tmp_path / "sheets").iterdir()]:
+        d = json.loads(f.read_text())
+        del d["project"]
+        f.write_text(json.dumps(d))
+    for f in (tmp_path / "projects").iterdir():
+        f.unlink()
+    for _ in range(2):                        # the second start changes nothing
+        engine.jobs.clear()
+        with again(tmp_path, engine) as new:
+            [q] = new.get("/api/projects").json()["projects"]
+            assert (q["name"], q["stickers"], q["sheets"], q["ready"], q["busy"]) == ("My first project", 3, 1, 3, 0)
+            assert [p["id"] for p in pictures(new, q["id"])["pictures"]] == three
+            assert new.get(f"/api/sheets/{s['id']}").json()["items"] == s["items"]
+            assert engine.jobs == []
+    assert before == {(i, f.name): f.stat().st_mtime for i in three for f in (tmp_path / "pictures" / i).iterdir() if f.name != "picture.json"}
+
+
+def test_a_damaged_project_file_hides_nothing(web, three, tmp_path, engine):
+    other = project(web, "Other")
+    new_sheet(web, three)
+    (tmp_path / "projects" / f"{web.project}.json").write_text("{oops")
+    for _ in range(2):
+        with again(tmp_path, engine) as new:
+            got = {q["name"]: q for q in new.get("/api/projects").json()["projects"]}
+            assert set(got) == {"Other", "Found pictures"} and got["Other"]["id"] == other
+            assert (got["Found pictures"]["stickers"], got["Found pictures"]["sheets"]) == (3, 1)
+
+
+def test_projects_keep_apart(web, tmp_path, engine):
+    one, two = web.project, project(web, "Dogs")
+    assert web.patch(f"/api/projects/{two}", json={"name": "party"}).json()["name"] == "party (2)"
+    a = wait(web, add(web, ("a.jpg", picture()))["pictures"][0]["id"])
+    b = wait(web, add(web, ("a.jpg", picture()), to=two)["pictures"][0]["id"])
+    assert a["name"] == b["name"] == "a"
+    both = [a["id"], b["id"]]
+    web.patch("/api/settings", json={"project": two, "kind": "sticker", "ids": both, "settings": {"outline_mm": 2}})
+    assert [pictures(web, q)["pictures"][0]["settings"]["outline_mm"] for q in (one, two)] == [5, 2]
+    assert [add(web, ("n.jpg", picture()), to=q)["pictures"][0]["settings"]["outline_mm"] for q in (one, two)] == [5, 2]
+    assert pictures(web, project(web, "Third"))["defaults"]["sticker"]["outline_mm"] == 2   # as used last anywhere
+
+    s = [new_sheet(web, both, q) for q in (one, two)]
+    assert [(x["name"], x["pictures"]) for x in s] == [("Sheet 1", [a["id"]]), ("Sheet 1", [b["id"]])]
+    assert [x["id"] for x in sheets(web, two)] == [s[1]["id"]]
+    assert unzipped(web, f"/api/download.zip?project={two}&ids={','.join(both)}").namelist() == ["a.png"]
+    assert web.get("/api/projects").json()["projects"][0]["id"] == two       # worked on last
+    with again(tmp_path, engine) as new:
+        assert [len(pictures(new, q)["pictures"]) for q in (one, two)] == [2, 2]
+        assert pictures(new, one)["defaults"]["sticker"]["outline_mm"] == 5
+    assert web.get("/api/pictures?project=nope").status_code == 404
+    assert web.get("/api/pictures").status_code == 422
+
+
+def test_deleting_a_project_while_the_queue_runs(web, three, engine, tmp_path):
+    new_sheet(web, three)
+    other = project(web, "Other")
+    engine.gate.clear()
+    ids = [p["id"] for p in add(web, *[(f"{i}.jpg", picture()) for i in range(3)])["pictures"]]
+    kept = add(web, ("k.jpg", picture()), to=other)["pictures"][0]["id"]
+    wait(web, ids[0], "processing")
+    assert web.delete(f"/api/projects/{web.project}").status_code == 204
+    assert [q["id"] for q in web.get("/api/projects").json()["projects"]] == [other]
+    engine.gate.set()
+    wait(web, kept)
+    for _ in range(50):
+        left = [f.name for f in (tmp_path / "pictures").iterdir()]
+        if left == [kept]:
+            break
+        time.sleep(0.1)
+    assert left == [kept] and not list((tmp_path / "sheets").iterdir())
+    assert [f.stem for f in (tmp_path / "projects").iterdir()] == [other]
+    assert web.post(f"/api/pictures?project={web.project}", files=[("files", ("a.jpg", picture()))]).status_code == 404

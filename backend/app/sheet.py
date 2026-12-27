@@ -10,6 +10,7 @@ import math
 import threading
 import time
 import uuid
+import zlib
 from collections import OrderedDict
 from concurrent.futures import Executor
 from dataclasses import dataclass
@@ -186,21 +187,28 @@ class Sheets:
     def pool(self) -> Executor:
         return self.studio.pool
 
-    def picture(self, item: dict) -> Picture | None:
-        p = self.studio.pictures.get(item["picture"])
-        return p if p and p.status == "ready" and p.facts.get("content") else None
+    def picture(self, s: dict, pid: str) -> Picture | None:
+        """Only from the sheet's own project: a sticker that is moved away leaves the sheet."""
+        p = self.studio.pictures.get(pid)
+        return p if p and p.project == s["project"] and p.status == "ready" and p.facts.get("content") else None
+
+    def adopt(self, s: dict, project: str):
+        with self.lock:
+            s["project"] = project
+            self._save(s)
 
     def _save(self, s: dict):
         s["revision"] += 1
-        save_json(self.root / f"{s['id']}.json", s)
+        if s["id"] in self.all:  # not when it was deleted meanwhile
+            save_json(self.root / f"{s['id']}.json", s)
 
     def live(self, s: dict) -> list[dict]:
-        """The stickers whose picture still exists."""
-        return [i for i in s["items"] if self.picture(i)]
+        """The stickers whose picture is still there."""
+        return [i for i in s["items"] if self.picture(s, i["picture"])]
 
-    def create(self, ids: list[str], paper: str) -> dict:
-        number = 1 + max((int(s["name"][6:]) for s in self.all.values() if s["name"][:6] == "Sheet " and s["name"][6:].isdigit()), default=0)
-        s = {"id": uuid.uuid4().hex[:12], "name": f"Sheet {number}", "added": time.time(), "paper": paper,
+    def create(self, ids: list[str], paper: str, project: str) -> dict:
+        number = 1 + max((int(s["name"][6:]) for s in list(self.all.values()) if s["project"] == project and s["name"][:6] == "Sheet " and s["name"][6:].isdigit()), default=0)
+        s = {"id": uuid.uuid4().hex[:12], "project": project, "name": f"Sheet {number}", "added": time.time(), "paper": paper,
              "gap_mm": 3.0, "corners": True, "pages": 1, "items": [], "revision": 0}
         with self.lock:
             self.add(s, ids, 3.0, save=False)
@@ -224,7 +232,7 @@ class Sheets:
     def add(self, s: dict, ids: list[str], size_in: float, save: bool = True):
         """Puts new stickers in free places; nothing that is there already moves."""
         with self.lock:
-            fresh = [i for i in ids if self.picture({"picture": i})]
+            fresh = [i for i in ids if self.picture(s, i)]
             if not fresh:
                 raise Refused("Choose at least one finished sticker.")
             if len(s["items"]) + len(fresh) > MOST:
@@ -290,7 +298,7 @@ class Sheets:
             else:
                 spots, size = attempt(size_in if mode == "size" else None)
             if None in spots:
-                names = sorted({self.picture(i).name for i, spot in zip(items, spots) if spot is None})
+                names = sorted({p.name for i, spot in zip(items, spots) if spot is None and (p := self.picture(s, i["picture"]))})
                 raise Refused(f"Too big for the page: {', '.join(names[:5])}. Make it smaller first.")
             s["items"] = [
                 {**i, "page": page + 1, "x": round(x, 4), "y": round(y, 4), "angle": angle, "size_in": size or i["size_in"]}
@@ -302,9 +310,11 @@ class Sheets:
 
     def brief(self, s: dict) -> dict:
         items = self.live(s)
-        # the pictures' own changes count too, so that the browser fetches a new preview
-        stamp = s["revision"] + sum(self.studio.pictures[p].revision for p in {i["picture"] for i in items}) + len(items)
-        return {"id": s["id"], "name": s["name"], "pages": s["pages"], "count": len(items), "revision": stamp,
+        # a new number for every change, also in the pictures or which of them are here: the browser
+        # keeps a preview by it
+        there = [(p.id, p.revision) for i in items if (p := self.studio.pictures.get(i["picture"]))]
+        stamp = zlib.crc32(json.dumps([s["revision"], there]).encode())
+        return {"id": s["id"], "project": s["project"], "name": s["name"], "pages": s["pages"], "count": len(items), "revision": stamp,
                 "pictures": sorted({i["picture"] for i in items})}
 
     def full(self, s: dict) -> dict:

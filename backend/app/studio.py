@@ -47,19 +47,28 @@ def save_json(path: Path, data):
     os.replace(tmp, path)
 
 
-def clean_name(name: str) -> str:
+def clean_name(name: str, otherwise: str = "picture") -> str:
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", name)
-    return re.sub(r"\s+", " ", name).strip(" .")[:80] or "picture"
+    return re.sub(r"\s+", " ", name).strip(" .")[:80] or otherwise
+
+
+def free_name(name: str, taken) -> str:
+    taken = {t.lower() for t in taken}
+    free, n = name, 2
+    while free.lower() in taken:
+        free, n = f"{name} ({n})", n + 1
+    return free
 
 
 class Picture:
     """A sticker, or a photo: that one only gets a better quality, another background, or both."""
-    KEEP = ("id", "kind", "name", "added", "status", "error", "settings", "strokes", "revision", "facts")
+    KEEP = ("id", "project", "kind", "name", "added", "status", "error", "settings", "strokes", "revision", "facts")
 
     def __init__(self, folder: Path, **data):
         self.folder = folder
         self.kind: str = data.get("kind", "sticker")
         self.id: str = data["id"]
+        self.project: str | None = data.get("project")
         self.name: str = data["name"]
         self.added: float = data["added"]
         self.status: str = data.get("status", "queued")
@@ -185,7 +194,7 @@ class Picture:
         size = finish.size if finish else None
         editable = ready and (not photo or self.wants_cut())
         return {
-            "id": self.id, "kind": self.kind, "name": self.name, "status": self.status, "step": self.step,
+            "id": self.id, "project": self.project, "kind": self.kind, "name": self.name, "status": self.status, "step": self.step,
             "progress": round(self.progress, 3), "error": self.error, "settings": self.settings,
             "revision": self.revision,
             "fresh": self.status != "ready" and not self.facts.get("done"),
@@ -219,7 +228,7 @@ class Studio:
     def __init__(self, root: Path, engine: Engine):
         self.root, self.engine = root / "pictures", engine
         self.root.mkdir(parents=True, exist_ok=True)
-        # what new pictures start with: the settings used last
+        # what a new project starts with: the settings used last, in any project
         self.defaults_file = {"sticker": root / "defaults.json", "photo": root / "defaults_photo.json"}
         self.defaults = {kind: {**d, **(json.loads(f.read_text()) if (f := self.defaults_file[kind]).exists() else {})}
                          for kind, d in DEFAULTS.items()}
@@ -256,12 +265,15 @@ class Studio:
             self.wake.notify_all()
         self.engine.stop()
 
-    def listing(self) -> list[dict]:
-        return list(self.pool.map(lambda p: p.public(), list(self.pictures.values())))
+    def of(self, project: str) -> list[Picture]:
+        return sorted((p for p in list(self.pictures.values()) if p.project == project), key=lambda p: p.added)
+
+    def listing(self, project: str) -> list[dict]:
+        return list(self.pool.map(lambda p: p.public(), self.of(project)))
 
     # ---------- adding and removing ----------
 
-    def add(self, filename: str, data: bytes, kind: str = "sticker") -> Picture:
+    def add(self, filename: str, data: bytes, kind: str, project: str, settings: dict) -> Picture:
         try:
             src = Image.open(BytesIO(data))
             format = src.format
@@ -297,10 +309,10 @@ class Studio:
         rgba.save(folder / "thumb.png")
 
         return self._queue(Picture(
-            folder, id=pid, kind=kind, name=self._free_name(clean_name(Path(filename).stem), kind), added=time.time(),
-            settings=dict(self.defaults[kind]), facts={"own_alpha": own, "input": list(src.size)}))
+            folder, id=pid, project=project, kind=kind, name=self._free_name(clean_name(Path(filename).stem), project, kind),
+            added=time.time(), settings=dict(settings), facts={"own_alpha": own, "input": list(src.size)}))
 
-    def sticker_of(self, photo: Picture) -> Picture:
+    def sticker_of(self, photo: Picture, settings: dict) -> Picture:
         """A sticker of the same picture. The photo stays, and what is already done for it is used again."""
         pid = uuid.uuid4().hex[:12]
         folder = self.root / pid
@@ -313,8 +325,8 @@ class Studio:
                 if f.exists():
                     shutil.copyfile(f, folder / f.name)
             # both brush editors are EDITOR pixels long, so the strokes fit
-            p = Picture(folder, id=pid, name=self._free_name(photo.name, "sticker"), added=time.time(),
-                        settings=dict(self.defaults["sticker"]), strokes=list(photo.strokes),
+            p = Picture(folder, id=pid, project=photo.project, name=self._free_name(photo.name, photo.project, "sticker"),
+                        added=time.time(), settings=dict(settings), strokes=list(photo.strokes),
                         facts={k: photo.facts[k] for k in ("own_alpha", "input")})
         return self._queue(p)
 
@@ -333,12 +345,8 @@ class Studio:
             i.thumbnail((VIEW, VIEW), Image.LANCZOS)
             i.save(path, compress_level=1)
 
-    def _free_name(self, name: str, kind: str, but: Picture | None = None) -> str:
-        taken = {p.name.lower() for p in self.pictures.values() if p is not but and p.kind == kind}
-        free, n = name, 2
-        while free.lower() in taken:
-            free, n = f"{name} ({n})", n + 1
-        return free
+    def _free_name(self, name: str, project: str, kind: str, but: Picture | None = None) -> str:
+        return free_name(name, [p.name for p in self.of(project) if p is not but and p.kind == kind])
 
     def remove(self, pictures: list[Picture]):
         """Gone at once for the user; a running step notices by itself, the disk is cleaned after."""
@@ -359,7 +367,7 @@ class Studio:
     # ---------- changing ----------
 
     def rename(self, p: Picture, name: str):
-        p.name = self._free_name(clean_name(name), p.kind, but=p)
+        p.name = self._free_name(clean_name(name), p.project, p.kind, but=p)
         p.save()
 
     def nothing_missing(self, p: Picture):
@@ -380,10 +388,12 @@ class Studio:
                     self.wake.notify_all()
         p.save()
 
-    def set_some(self, kind: str, pictures: list[Picture], change: dict):
-        """Only the changed settings, so a size given to one picture survives a new colour for several."""
+    def remember(self, kind: str, change: dict):
         self.defaults[kind] = {**self.defaults[kind], **change}
         save_json(self.defaults_file[kind], self.defaults[kind])
+
+    def set_some(self, pictures: list[Picture], change: dict):
+        """Only the changed settings, so a size given to one picture survives a new colour for several."""
         for p in pictures:
             self.set_settings(p, {**p.settings, **change})
 

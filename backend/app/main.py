@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .engine import Engine
 from .imaging import DPI, MAX_IN, cut_line
+from .project import Projects
 from .sheet import MOST, Sheets, drawn
 from .studio import VIEW, Picture, Refused, Studio, png_bytes
 
@@ -82,12 +83,18 @@ class Ids(BaseModel):
     ids: list[str] = Field(max_length=5000)
 
 
+class NewProject(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
 class ChangeSome(Ids):
+    project: str
     kind: Kind
     settings: dict
 
 
 class NewSheet(Ids):
+    project: str
     paper: Literal["letter", "a4"] = "letter"
 
 
@@ -126,6 +133,8 @@ class Strokes(BaseModel):
 def create_app(root: Path, engine: Engine | None = None, page: Path | None = None) -> FastAPI:
     engine = engine or Engine()
     studio = Studio(root, engine)
+    sheets = Sheets(root, studio)
+    projects = Projects(root, studio, sheets)
 
     @asynccontextmanager
     async def life(_):
@@ -135,7 +144,7 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
         studio.close()
 
     app = FastAPI(title="Cutout Studio", lifespan=life, docs_url="/api/docs", openapi_url="/api/openapi.json")
-    app.state.studio = studio
+    app.state.studio, app.state.sheets, app.state.projects = studio, sheets, projects
 
     @app.middleware("http")
     async def only_this_computer(request: Request, call_next):
@@ -147,6 +156,12 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
         if origin and urlsplit(origin).netloc != host:
             return JSONResponse({"detail": "Requests from other sites are refused."}, 403)
         return await call_next(request)
+
+    def project(qid: str) -> dict:
+        q = projects.all.get(qid)
+        if q is None:
+            raise HTTPException(404, "That project is gone.")
+        return q
 
     def get(pid: str) -> Picture:
         p = studio.pictures.get(pid)
@@ -170,12 +185,44 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
     def health():
         return {"device": engine.device, "ready": engine.ready, "message": engine.message}
 
+    # ---------- projects ----------
+
+    @app.get("/api/projects")
+    def all_projects():
+        return {"projects": projects.listing()}
+
+    @app.post("/api/projects")
+    def new_project(body: NewProject):
+        return projects.public(projects.create(body.name))
+
+    @app.patch("/api/projects/{qid}")
+    def rename_project(qid: str, body: NewProject):
+        q = project(qid)
+        projects.rename(q, body.name)
+        return projects.public(q)
+
+    @app.delete("/api/projects/{qid}", status_code=204)
+    def remove_project(qid: str):
+        """With everything in it. What is still being worked on is cancelled."""
+        projects.remove(project(qid))
+
+    # ---------- pictures ----------
+
+    def here(p: Picture) -> dict:
+        """A new picture, unless its project was deleted while it was being added."""
+        if p.project not in projects.all:
+            studio.remove([p])
+            raise HTTPException(404, "That project is gone.")
+        projects.touch(p.project)
+        return p.public()
+
     @app.get("/api/pictures")
-    def pictures():
-        return {"pictures": studio.listing(), "defaults": studio.defaults}
+    def pictures(project_id: str = Query(alias="project")):
+        return {"defaults": project(project_id)["defaults"], "pictures": studio.listing(project_id)}
 
     @app.post("/api/pictures")
-    def add(files: list[UploadFile] = File(), kind: Kind = "sticker"):
+    def add(files: list[UploadFile] = File(), project_id: str = Query(alias="project"), kind: Kind = "sticker"):
+        q = project(project_id)
         added, rejected = [], []
         for f in files:
             name = f.filename or "picture"
@@ -183,14 +230,10 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
                 data = f.file.read(MAX_FILE + 1)
                 if len(data) > MAX_FILE:
                     raise Refused("This file is larger than 60 MB.")
-                added.append(studio.add(name, data, kind).public())
+                added.append(here(studio.add(name, data, kind, q["id"], q["defaults"][kind])))
             except Refused as e:
                 rejected.append({"name": name, "reason": str(e)})
         return {"pictures": added, "rejected": rejected}
-
-    @app.delete("/api/pictures", status_code=204)
-    def remove_all():
-        studio.remove(list(studio.pictures.values()))
 
     @app.post("/api/pictures/remove", status_code=204)
     def remove_some(body: Ids):
@@ -204,6 +247,7 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
     @app.patch("/api/pictures/{pid}")
     def change(pid: str, body: Change):
         p = get(pid)
+        projects.touch(p.project)
         if body.settings is not None:
             studio.set_settings(p, merged(p.kind, p.settings, body.settings))
         if body.name is not None:
@@ -219,17 +263,18 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
     @app.patch("/api/settings")
     def change_some(body: ChangeSome):
         """The same change for several pictures of one kind. New ones start with it too."""
-        checked = merged(body.kind, studio.defaults[body.kind], body.settings)
-        chosen = [p for i in dict.fromkeys(body.ids) if (p := studio.pictures.get(i)) and p.kind == body.kind]
-        studio.set_some(body.kind, chosen, {k: checked[k] for k in body.settings})
-        return pictures()
+        q = project(body.project)
+        checked = merged(body.kind, q["defaults"][body.kind], body.settings)
+        chosen = [p for i in dict.fromkeys(body.ids) if (p := studio.pictures.get(i)) and p.kind == body.kind and p.project == q["id"]]
+        projects.set_some(q, body.kind, chosen, {k: checked[k] for k in body.settings})
+        return pictures(q["id"])
 
     @app.post("/api/pictures/{pid}/sticker")
     def make_sticker(pid: str):
         p = get(pid)
         if p.kind != "photo":
             raise HTTPException(409, "This is a sticker already.")
-        return made(lambda: studio.sticker_of(p)).public()
+        return here(made(lambda: studio.sticker_of(p, project(p.project)["defaults"]["sticker"])))
 
     @app.post("/api/pictures/{pid}/retry")
     def retry(pid: str):
@@ -284,6 +329,7 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
         if p.kind == "photo" and not p.facts.get("cut"):
             raise HTTPException(409, "The background of this photo was not removed.")
         studio.set_strokes(p, [s.model_dump() for s in body.strokes])
+        projects.touch(p.project)
         return p.public()
 
     @app.get("/api/pictures/{pid}/download")
@@ -296,19 +342,19 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
         p = a("sticker", pid)
         return sent(*made(lambda: p.files(svg=True, png=False))[0])
 
+    def finished(qid: str, kind: str) -> list[Picture]:
+        return [p for p in studio.of(qid) if p.kind == kind and p.status == "ready" and (kind == "photo" or p.facts.get("content"))]
+
     @app.get("/api/download.zip")
-    def download_all(kind: Kind = "sticker", svg: bool = False, ids: str | None = None):
+    def download_all(project_id: str = Query(alias="project"), kind: Kind = "sticker", svg: bool = False, ids: str | None = None):
+        q = project(project_id)
         wanted = set(ids.split(",")) if ids else None
-        chosen = [p for p in studio.pictures.values()
-                  if p.kind == kind and p.status == "ready" and (kind == "photo" or p.facts.get("content")) and (wanted is None or p.id in wanted)]
+        chosen = [p for p in finished(q["id"], kind) if wanted is None or p.id in wanted]
         if not chosen:
             raise HTTPException(409, "No picture is ready yet.")
-        return zipped(f"{kind}s.zip", studio, [lambda p=p: p.files(svg) for p in chosen])
+        return zipped(f"{q['name']} {kind}s.zip", studio, [lambda p=p: p.files(svg) for p in chosen])
 
     # ---------- sticker sheets ----------
-
-    sheets = Sheets(root, studio)
-    app.state.sheets = sheets
 
     def sheet(sid: str) -> dict:
         s = sheets.all.get(sid)
@@ -317,12 +363,18 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
         return s
 
     @app.get("/api/sheets")
-    def all_sheets():
-        return {"sheets": [sheets.brief(s) for s in sorted(sheets.all.values(), key=lambda s: s["added"])]}
+    def all_sheets(project_id: str = Query(alias="project")):
+        return {"sheets": [sheets.brief(s) for s in projects.sheets_of(project(project_id)["id"])]}
 
     @app.post("/api/sheets")
     def new_sheet(body: NewSheet):
-        return sheets.full(made(lambda: sheets.create(body.ids, body.paper)))
+        q = project(body.project)
+        s = made(lambda: sheets.create(body.ids, body.paper, q["id"]))
+        if q["id"] not in projects.all:  # deleted meanwhile
+            sheets.remove(s)
+            raise HTTPException(404, "That project is gone.")
+        projects.touch(q["id"])
+        return sheets.full(s)
 
     @app.get("/api/sheets/{sid}")
     def one_sheet(sid: str):
@@ -332,6 +384,7 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
     def change_sheet(sid: str, body: SheetChange):
         s = sheet(sid)
         sheets.update(s, body.model_dump(exclude_none=True))
+        projects.touch(s["project"])
         return sheets.full(s)
 
     @app.delete("/api/sheets/{sid}", status_code=204)
