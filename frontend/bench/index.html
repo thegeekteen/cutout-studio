@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Speed test</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; background: #16181d; color: #e8e8ea; max-width: 1200px; margin: 0 auto; padding: 32px 20px }
+      h1 { font-size: 26px; margin: 0 } p { color: #b4b7bf; margin: 4px 0 16px } fieldset { border: 0; padding: 0; margin: 0 0 14px }
+      button { font: 600 16px system-ui; padding: 12px 22px; border: 0; border-radius: 8px; background: #ffd23f; color: #1b1b1b; cursor: pointer } button:disabled { opacity: .5 }
+      label { margin-right: 18px } #now { min-height: 24px; margin: 16px 0 } .wrap { overflow-x: auto }
+      td, th { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid #33363f; white-space: nowrap } th { color: #9da1ab; font-weight: 500 }
+      #pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 20px } figure { margin: 0 } canvas { width: 100%; border-radius: 6px }
+    </style>
+  </head>
+  <body>
+    <h1>Speed test</h1>
+    <p>Runs the models on a few pictures and shows how long each step takes. Nothing leaves this device.</p>
+    <fieldset>
+      <label><input type="checkbox" id="gpu" checked /> Graphics card</label>
+      <label><input type="checkbox" id="cpu" /> Processor</label>
+      <label><input type="checkbox" id="heavy" checked /> Also the heavy enlarger</label>
+    </fieldset>
+    <input type="file" id="files" multiple accept="image/*" aria-label="Pictures" />
+    <button id="go">Start</button>
+    <div id="now" role="status"></div>
+    <div class="wrap"><table><thead><tr><th>Picture</th><th>Step</th><th>On</th><th>Seconds</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div id="pictures"></div>
+    <script type="module" src="./bench.ts"></script>
+  </body>
+</html>
