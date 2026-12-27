@@ -23,7 +23,7 @@ The method below already works: it turned 37 character JPGs into PNGs by hand wi
 - A brush to restore or erase parts of the cutout, with undo. This is the most useful feature: the model drops thin parts and someone has to bring them back.
 - A warning when a picture would cut as more than one piece.
 
-**Stage 3, only if asked:** several stickers on one page, a separate SVG cut line, a faster model for flat cartoons (`RealESRGAN_x4plus_anime_6B`, never tested here).
+**Stage 3** (sheets and SVG cut lines were built on 2026-12-27; the cartoon model was dropped, because the app is also for photos of people)**:** several stickers on one page, a separate SVG cut line, a faster model for flat cartoons (`RealESRGAN_x4plus_anime_6B`, never tested here).
 
 **Not wanted:** accounts, online hosting, sending to the Cricut.
 

@@ -10,6 +10,7 @@ Settings {
   outline: bool            // white-sticker border on or off
   outline_mm: number       // 0.5 .. 10
   color: "#rrggbb"         // outline colour
+  smooth: number           // 0 .. 100: 0 follows every bump, 100 is very round
   fill_holes: bool         // true = fill enclosed gaps with the outline colour, false = cut them out
   size_in: number | null   // longest side of the finished sticker, outline included, in inches, 1 .. 23
                            // null = as large as the paper allows
@@ -41,6 +42,7 @@ Stroke {
   smart: bool              // restore only: bring back just what differs from the background colour
   radius: number           // in editor pixels
   points: [[x, y], ...]    // in editor pixels
+  area: bool               // the points are the outline of an area; everything inside is meant
   box: Box | null          // instead of points: everything inside [x0, y0, x1, y1]
 }
 ```
@@ -57,6 +59,7 @@ Stroke {
 | DELETE /api/pictures/{id} | | 204 |
 | DELETE /api/pictures | | 204 (removes all) |
 | PATCH /api/settings | Partial\<Settings> | `{pictures, defaults}`: changes these fields on every picture and in the defaults for new ones |
+| POST /api/pictures/remove | `{ids: string[]}` | 204. Also cancels: queued or running pictures just go away |
 | POST /api/pictures/{id}/retry | | Picture |
 | GET /api/pictures/{id}/thumb.png | | the picture as added, small (available at once) |
 | GET /api/pictures/{id}/preview.png | | the finished sticker as it will look, 1000 px, transparent (ready only, 409 before) |
@@ -66,7 +69,12 @@ Stroke {
 | GET /api/pictures/{id}/strokes | | `{strokes: Stroke[]}` |
 | PUT /api/pictures/{id}/strokes | `{strokes: Stroke[]}` (the whole list, replaces the saved one; `[]` undoes all) | Picture (takes about two seconds) |
 | GET /api/pictures/{id}/download | | full-size PNG, 300 dpi, attachment |
-| GET /api/download.zip | | zip of every ready picture |
+| GET /api/pictures/{id}/cut.svg | | the cut line, same size as the PNG, attachment |
+| GET /api/download.zip | query `svg=true`, `ids=a,b` (both optional) | zip of the ready pictures, with cut lines if asked |
+| PUT /api/sheet | `{items: [{id, copies}], mode: "size"\|"fit"\|"own", size_in, gap_mm, paper, corners}` | `{version, size_in, pages: [{width_in, height_in, count}], too_big: string[]}`. `fit` = as large as possible on one page |
+| GET /api/sheet/{version}/{n}/preview.png | | page n, small. 409 when a newer arrangement was made |
+| GET /api/sheet/{version}/{n}/download, /cut.svg | | page n: PNG at 300 dpi, or its cut line |
+| GET /api/sheet/{version}/all.zip | query `svg=true` (optional) | all pages |
 
 Errors: `{detail: string}` with 4xx.
 
