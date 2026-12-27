@@ -75,7 +75,7 @@ export const api = {
     form.append('files', file)
     return call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('POST', '/pictures', form)
   },
-  change: (id: string, body: { settings?: Partial<Settings>; name?: string }) => call<Picture>('PATCH', `/pictures/${id}`, body),
+  change: (id: string, body: { settings?: Partial<Settings>; name?: string; nothing_missing?: true }) => call<Picture>('PATCH', `/pictures/${id}`, body),
   changeAll: (settings: Partial<Settings>) => call<Listing>('PATCH', '/settings', settings),
   remove: (id: string) => call<void>('DELETE', `/pictures/${id}`),
   removeAll: () => call<void>('DELETE', '/pictures'),

@@ -109,6 +109,7 @@ def test_brush_survives_a_restart_and_can_be_undone(web, tmp_path, engine):
     with TestClient(create_app(tmp_path, engine), base_url="http://localhost:8700") as again:
         assert again.get(url).json()["width_in"] == after["width_in"]
         assert len(again.get(f"{url}/strokes").json()["strokes"]) == 1
+    assert web.patch(url, json={"nothing_missing": True}).json()["missing"] == []
     undone = web.put(f"{url}/strokes", json={"strokes": []}).json()
     assert undone["width_in"] == p["width_in"]
 

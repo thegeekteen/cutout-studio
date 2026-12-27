@@ -233,6 +233,11 @@ class Studio:
         p.name = self._free_name(clean_name(name), but=p)
         p.save()
 
+    def nothing_missing(self, p: Picture):
+        with p.lock:
+            p.facts["missing"] = []
+            p.save()
+
     def set_settings(self, p: Picture, settings: dict):
         with p.lock:
             if settings != p.settings:

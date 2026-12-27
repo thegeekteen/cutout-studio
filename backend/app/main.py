@@ -59,6 +59,7 @@ class Stroke(BaseModel):
 class Change(BaseModel):
     settings: dict | None = None
     name: str | None = Field(default=None, min_length=1, max_length=200)
+    nothing_missing: bool = False
 
 
 class Strokes(BaseModel):
@@ -140,6 +141,8 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
             studio.set_settings(p, merged(p.settings, body.settings))
         if body.name is not None:
             studio.rename(p, body.name)
+        if body.nothing_missing:
+            studio.nothing_missing(p)
         return p.public()
 
     @app.delete("/api/pictures/{pid}", status_code=204)

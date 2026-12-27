@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { api, image, type Box, type Picture, type Stroke } from '../api'
 import { Painter, load, type Layers } from '../paint'
-import { attempt, edit, note, put } from '../store'
+import { attempt, edit, note, nothingMissing, put } from '../store'
 
 const props = defineProps<{ picture: Picture }>()
 const W = props.picture.editor_width!, H = props.picture.editor_height!
@@ -38,7 +38,7 @@ function paint() {
   g.setTransform(view.z * dpr, 0, 0, view.z * dpr, view.x * dpr, view.y * dpr)
   g.imageSmoothingQuality = 'high'
   if (ghost.value) {
-    g.globalAlpha = 0.28
+    g.globalAlpha = 0.35
     g.drawImage(l.source, 0, 0)
     g.globalAlpha = 1
   }
@@ -281,8 +281,9 @@ const tools: { id: Tool; name: string; about: string }[] = [
   <div class="side">
     <div v-if="open.length" class="found">
       <strong>{{ open.length === 1 ? 'One part' : `${open.length} parts` }} may be missing</strong>
-      <p class="hint">Marked with a yellow frame. Leave shadows and watermarks out.</p>
+      <p class="hint">Look inside the yellow frames. It can also be a shadow or a watermark.</p>
       <button type="button" class="btn main" :disabled="!layers" @click="bringBack(open)">{{ open.length === 1 ? 'Bring it back' : 'Bring all back' }}</button>
+      <button type="button" class="btn" @click="nothingMissing(picture.id)">Nothing is missing</button>
     </div>
 
     <div class="tools" role="radiogroup" aria-label="Brush">

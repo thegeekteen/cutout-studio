@@ -110,6 +110,7 @@ async function gather<T>(key: string, s: Partial<Settings>, job: (s: Partial<Set
 export const changeAll = (s: Partial<Settings>) => gather('all', s, api.changeAll, take)
 export const change = (id: string, s: Partial<Settings>) => gather(id, s, (c) => api.change(id, { settings: c }), put)
 export const rename = (id: string, name: string) => edit(() => api.change(id, { name }), put)
+export const nothingMissing = (id: string) => edit(() => api.change(id, { nothing_missing: true }), put)
 export const retry = (id: string) => edit(() => api.retry(id), put)
 export const remove = (id: string) =>
   edit(() => api.remove(id), () => (state.pictures = state.pictures.filter((p) => p.id !== id)))

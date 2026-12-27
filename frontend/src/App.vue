@@ -51,8 +51,8 @@ onMounted(() => {
       <h1>Cutout Studio</h1>
       <span v-if="progress" class="progress" role="status">{{ progress }}</span>
       <span class="grow" />
-      <button type="button" class="btn" :class="{ main: !ready.length }" @click="picker?.click()">Add pictures</button>
-      <a v-if="ready.length" class="btn main" href="/api/download.zip" download>Download all ({{ ready.length }})</a>
+      <button type="button" class="btn" :class="{ main: !ready.length }" aria-label="Add pictures" @click="picker?.click()">Add<span class="long">&nbsp;pictures</span></button>
+      <a v-if="ready.length" class="btn main" href="/api/download.zip" download>Download all<span class="long">&nbsp;({{ ready.length }})</span></a>
       <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden @change="picked" />
     </header>
 
