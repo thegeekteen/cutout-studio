@@ -1,7 +1,9 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { api, image, type Change, type Health, type Kind, type Listing, type Photo, type Picture, type SheetBrief, type Sticker } from './api'
+import { api, image, type Change, type Health, type Kind, type Listing, type Photo, type Picture, type Project, type SheetBrief, type Sticker } from './api'
 
 export const state = reactive({
+  projects: null as Project[] | null,
+  project: '', // the open one; pictures, sheets and defaults are only of this one
   pictures: [] as Picture[],
   sheets: [] as SheetBrief[],
   defaults: null as Listing['defaults'] | null,
@@ -54,6 +56,7 @@ export async function attempt<T>(job: () => Promise<T>): Promise<T | undefined> 
 }
 
 export function put(p: Picture) {
+  if (p.project !== state.project) return // another one was opened meanwhile
   const old = state.pictures.find((q) => q.id === p.id)
   if (gone.has(p.id)) return
   if (!old) state.pictures.push(p)
@@ -84,41 +87,66 @@ function take(l: Listing) {
 }
 
 let lost = false
+let timer = 0
+let round = 0
 async function poll() {
+  const mine = ++round
+  clearTimeout(timer)
+  const project = state.project
   try {
     const before = edits
     if (!state.health?.ready) state.health = await api.health()
-    const [l, s] = await Promise.all([api.list(), api.sheets()])
+    const { projects } = await api.projects()
+    const there = projects.some((q) => q.id === project)
+    const lists = there ? await Promise.all([api.list(project), api.sheets(project)]) : null
+    if (mine !== round) return
     if (before === edits && !pending) {
-      take(l)
-      state.sheets = s.sheets
+      state.projects = projects
+      if (lists) {
+        take(lists[0])
+        state.sheets = lists[1].sheets
+      } else if (project) {
+        note('That project is gone.')
+        location.hash = ''
+      }
     }
     if (lost) state.notes = []
     lost = false
   } catch (e) {
+    if (mine !== round) return
     if (!lost) note((e as Error).message)
     lost = true
     state.health = null
   }
-  const busy = waiting.value.length || !state.health?.ready || lost
-  if (!waiting.value.length && state.health) api.health().then((h) => (state.health = h), () => {})
-  setTimeout(poll, busy ? 1200 : 8000)
+  const working = waiting.value.length || state.projects?.some((q) => q.busy)
+  const busy = working || !state.health?.ready || lost
+  if (!working && state.health) api.health().then((h) => (state.health = h), () => {})
+  timer = window.setTimeout(poll, busy ? 1200 : 8000)
 }
-export const start = poll
+
+/** Opens a project, or none ('' = the list of projects). */
+export function enter(project: string) {
+  state.project = project
+  state.pictures = []
+  state.sheets = []
+  state.defaults = null
+  chosen.value = new Set()
+  poll()
+}
 
 /** Ticked on the main page. What was just added is ticked, so that its settings are one click away. */
 export const chosen = ref(new Set<string>())
 
-export async function addFiles(files: Iterable<File>, kind: Kind) {
+export async function addFiles(files: Iterable<File>, kind: Kind, project = state.project) {
   const queue = [...files]
   if (!state.uploading) chosen.value = new Set()
   state.uploading += queue.length
   const send = async () => {
     for (let f = queue.shift(); f; f = queue.shift()) {
       const file = f
-      await edit(() => api.add(file, kind), (r) => {
+      await edit(() => api.add(file, kind, project), (r) => {
         r.pictures.forEach(put)
-        chosen.value = new Set([...chosen.value, ...r.pictures.map((p) => p.id)])
+        if (project === state.project) chosen.value = new Set([...chosen.value, ...r.pictures.map((p) => p.id)])
         r.rejected.forEach((x) => note(`${x.name}: ${x.reason}`))
       })
       state.uploading--
@@ -138,7 +166,10 @@ async function gather<T>(key: string, s: Change, job: (s: Change) => Promise<T>,
   }
   gathered.delete(key)
 }
-export const changeSome = (kind: Kind, ids: string[], s: Change) => gather(`${kind} ${ids}`, s, (c) => api.changeSome(kind, ids, c), take)
+export function changeSome(kind: Kind, ids: string[], s: Change) {
+  const project = state.project
+  return gather(`${project} ${kind} ${ids}`, s, (c) => api.changeSome(project, kind, ids, c), (l) => { if (project === state.project) take(l) })
+}
 export const change = (id: string, s: Change) => gather(id, s, (c) => api.change(id, { settings: c }), put)
 export const rename = (id: string, name: string) => edit(() => api.change(id, { name }), put)
 export const nothingMissing = (id: string) => edit(() => api.change(id, { nothing_missing: true }), put)
@@ -159,9 +190,13 @@ export async function makeSticker(p: Photo): Promise<boolean> {
   if (!s) return false
   edits++
   put(s)
-  chosen.value = new Set([s.id])
+  if (s.project === state.project) chosen.value = new Set([s.id])
   return true
 }
+
+/** The names of the sheets that use any of these. */
+export const sheetsWith = (pictures: Picture[]) =>
+  state.sheets.filter((s) => s.pictures.some((id) => pictures.some((p) => p.id === id))).map((s) => s.name)
 
 /** Asks first, then takes them off the screen at once and tells the server after. */
 export async function remove(pictures: Picture[]): Promise<boolean> {
@@ -169,7 +204,7 @@ export async function remove(pictures: Picture[]): Promise<boolean> {
   if (!n) return false
   const unfinished = pictures.filter((p) => p.fresh && p.status !== 'failed').length
   const cancel = unfinished === n
-  const sheets = state.sheets.filter((s) => s.pictures.some((id) => pictures.some((p) => p.id === id))).map((s) => s.name)
+  const sheets = sheetsWith(pictures)
   const yes = await ask({
     title: cancel ? (n === 1 ? `Cancel ${pictures[0]!.name}?` : `Cancel ${n} pictures?`) : n === 1 ? `Remove ${pictures[0]!.name}?` : `Remove ${n} pictures?`,
     text: cancel
@@ -190,16 +225,17 @@ export async function remove(pictures: Picture[]): Promise<boolean> {
 }
 
 export async function newSheet(ids: string[]): Promise<string | undefined> {
-  const s = await attempt(() => api.newSheet(ids, state.defaults?.sticker.paper ?? 'letter'))
+  const s = await attempt(() => api.newSheet(state.project, ids, state.defaults?.sticker.paper ?? 'letter'))
   if (s) seenSheet(s)
   return s?.id
 }
 
 /** Keeps the list on the main page in step with the editor. */
 export function seenSheet(s: SheetBrief) {
+  if (s.project !== state.project) return
   edits++
-  const { id, name, pages, count, revision, pictures } = s
-  const brief = { id, name, pages, count, revision, pictures }
+  const { id, project, name, pages, count, revision, pictures } = s
+  const brief = { id, project, name, pages, count, revision, pictures }
   const i = state.sheets.findIndex((q) => q.id === id)
   if (i < 0) state.sheets.push(brief)
   else state.sheets[i] = brief
@@ -217,7 +253,73 @@ export async function removeSheet(s: SheetBrief): Promise<boolean> {
   return true
 }
 
+// ---------- projects ----------
+
+/** The dialog for a new project is open, perhaps with files that go in there. */
+export const naming = ref<{ files: File[] } | null>(null)
+/** The dialog that asks where these pictures go. */
+export const moving = ref<Picture[] | null>(null)
+export const copying = ref(new Set<string>())
+
+function seenProject(q: Project) {
+  const old = state.projects?.find((o) => o.id === q.id)
+  if (old) Object.assign(old, q)
+  else state.projects?.unshift(q)
+}
+
+export async function newProject(name: string): Promise<Project | undefined> {
+  let made: Project | undefined
+  await edit(() => api.newProject(name.trim() || 'New project'), (q) => seenProject((made = q)))
+  return made
+}
+export const renameProject = (id: string, name: string) => edit(() => api.renameProject(id, name), seenProject)
+
+export async function duplicate(q: Project): Promise<Project | undefined> {
+  if (copying.value.has(q.id)) return
+  copying.value.add(q.id)
+  const copy = await attempt(() => api.duplicate(q.id))
+  copying.value.delete(q.id)
+  if (!copy) return
+  edits++
+  seenProject(copy)
+  return copy
+}
+
+export async function removeProject(q: Project): Promise<boolean> {
+  const inside = contents(q)
+  const yes = await ask({
+    title: `Delete ${q.name}?`,
+    text: inside
+      ? `This deletes everything in it: ${inside}, with all brush work. Your original files are not touched.`
+      : 'There is nothing in it.',
+    yes: 'Delete', no: 'Keep', images: q.faces.map((p) => image(p, 'thumb')),
+  })
+  if (!yes) return false
+  let ok = false
+  await edit(() => api.removeProject(q.id).then(() => true), () => {
+    ok = true
+    state.projects = state.projects?.filter((o) => o.id !== q.id) ?? null
+  })
+  return ok
+}
+
+export async function moveTo(pictures: Picture[], to: string): Promise<boolean> {
+  const ids = new Set(pictures.map((p) => p.id))
+  let ok = false
+  await edit(() => api.move([...ids], to), (q) => {
+    ok = true
+    seenProject(q)
+    state.pictures = state.pictures.filter((p) => !ids.has(p.id))
+    chosen.value = new Set()
+  })
+  poll() // the sheets they were on look different now
+  return ok
+}
+
 // ---------- words ----------
+
+const some = (n: number, what: string) => (n ? [`${n} ${what}${n === 1 ? '' : 's'}`] : [])
+export const contents = (q: Project) => [...some(q.stickers, 'sticker'), ...some(q.sheets, 'sheet'), ...some(q.photos, 'photo')].join(', ')
 
 export const steps = { enlarging: 'Enlarging', removing_background: 'Removing background', cleaning_edges: 'Cleaning edges' }
 export const PAPER = { letter: 'Letter', a4: 'A4' }

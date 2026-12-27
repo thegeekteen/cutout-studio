@@ -1,0 +1,25 @@
+<script setup lang="ts">
+import { image, look, type Project } from '../api'
+import { openProject } from '../route'
+import { contents, copying } from '../store'
+import ProjectMenu from './ProjectMenu.vue'
+import ProjectName from './ProjectName.vue'
+
+defineProps<{ project: Project }>()
+const face = (p: Project['faces'][number]) => (p.status !== 'ready' ? image(p, 'thumb') : p.kind === 'photo' ? look(p, 300) : image(p, 'preview'))
+</script>
+
+<template>
+  <li class="tile">
+    <button type="button" class="face mat folder" :class="{ one: project.faces.length === 1 }" :aria-label="`Open ${project.name}`" @click="openProject(project)">
+      <img v-for="p in project.faces" :key="p.id" :src="face(p)" alt="" loading="lazy" />
+      <span v-if="!project.faces.length" class="hint">Nothing in it yet</span>
+    </button>
+    <div class="about">
+      <ProjectName :key="project.name" :project="project" />
+      <ProjectMenu :project="project" />
+    </div>
+    <p class="size">{{ copying.has(project.id) ? 'Making a copy…' : contents(project) || 'Empty' }}</p>
+    <p v-if="project.busy" class="tag maybe">{{ project.busy }} to go</p>
+  </li>
+</template>

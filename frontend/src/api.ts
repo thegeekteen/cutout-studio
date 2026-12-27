@@ -17,8 +17,20 @@ export interface PhotoSettings {
 export type Kind = 'sticker' | 'photo'
 export type Change = Partial<Settings> | Partial<PhotoSettings>
 
+export interface Project {
+  id: string
+  name: string
+  stickers: number
+  photos: number
+  sheets: number
+  ready: number
+  busy: number // still being worked on
+  faces: Pick<Picture, 'id' | 'kind' | 'status' | 'revision'>[] // the first few pictures
+}
+
 interface Any {
   id: string
+  project: string
   name: string
   status: 'queued' | 'processing' | 'ready' | 'failed'
   step: 'enlarging' | 'removing_background' | 'cleaning_edges' | null
@@ -77,6 +89,7 @@ export interface SheetItem {
 
 export interface SheetBrief {
   id: string
+  project: string
   name: string
   pages: number
   count: number
@@ -127,19 +140,25 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
 
 export const api = {
   health: () => call<Health>('GET', '/health'),
-  list: () => call<Listing>('GET', '/pictures'),
-  add(file: File, kind: Kind) {
+  projects: () => call<{ projects: Project[] }>('GET', '/projects'),
+  newProject: (name: string) => call<Project>('POST', '/projects', { name }),
+  renameProject: (id: string, name: string) => call<Project>('PATCH', `/projects/${id}`, { name }),
+  removeProject: (id: string) => call<void>('DELETE', `/projects/${id}`),
+  duplicate: (id: string) => call<Project>('POST', `/projects/${id}/duplicate`),
+  move: (ids: string[], to: string) => call<Project>('POST', `/projects/${to}/move`, { ids }),
+  list: (project: string) => call<Listing>('GET', `/pictures?project=${project}`),
+  add(file: File, kind: Kind, project: string) {
     const form = new FormData()
     form.append('files', file)
-    return call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('POST', `/pictures?kind=${kind}`, form)
+    return call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('POST', `/pictures?project=${project}&kind=${kind}`, form)
   },
   change: (id: string, body: { settings?: Change; name?: string; nothing_missing?: true }) => call<Picture>('PATCH', `/pictures/${id}`, body),
-  changeSome: (kind: Kind, ids: string[], settings: Change) => call<Listing>('PATCH', '/settings', { kind, ids, settings }),
+  changeSome: (project: string, kind: Kind, ids: string[], settings: Change) => call<Listing>('PATCH', '/settings', { project, kind, ids, settings }),
   makeSticker: (id: string) => call<Picture>('POST', `/pictures/${id}/sticker`),
   remove: (ids: string[]) => call<void>('POST', '/pictures/remove', { ids }),
-  sheets: () => call<{ sheets: SheetBrief[] }>('GET', '/sheets'),
+  sheets: (project: string) => call<{ sheets: SheetBrief[] }>('GET', `/sheets?project=${project}`),
   sheet: (id: string) => call<Sheet>('GET', `/sheets/${id}`),
-  newSheet: (ids: string[], paper: string) => call<Sheet>('POST', '/sheets', { ids, paper }),
+  newSheet: (project: string, ids: string[], paper: string) => call<Sheet>('POST', '/sheets', { project, ids, paper }),
   changeSheet: (id: string, body: SheetChange, keepalive = false) => call<Sheet>('PATCH', `/sheets/${id}`, body, keepalive),
   addToSheet: (id: string, ids: string[], size_in: number) => call<Sheet>('POST', `/sheets/${id}/add`, { ids, size_in }),
   arrange: (id: string, mode: 'keep' | 'size' | 'fit', size_in: number) => call<Sheet>('POST', `/sheets/${id}/arrange`, { mode, size_in }),
@@ -149,7 +168,8 @@ export const api = {
   paint: (id: string, strokes: Stroke[]) => call<Picture>('PUT', `/pictures/${id}/strokes`, { strokes }),
 }
 
-export const image = (p: Picture, kind: 'thumb' | 'preview' | 'source' | 'base' | 'smart') =>
+type Shown = Pick<Picture, 'id' | 'revision'>
+export const image = (p: Shown, kind: 'thumb' | 'preview' | 'source' | 'base' | 'smart') =>
   `/api/pictures/${p.id}/${kind}.png?v=${p.revision}`
 /** A finished photo, at most this many pixels long. */
-export const look = (p: Picture, most: number) => `/api/pictures/${p.id}/look.webp?most=${most}&v=${p.revision}`
+export const look = (p: Shown, most: number) => `/api/pictures/${p.id}/look.webp?most=${most}&v=${p.revision}`
