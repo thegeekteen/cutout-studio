@@ -54,7 +54,8 @@ async function test(files: File[]) {
       const to: [number, number] = [Math.round(p.width * Math.max(k, 1)), Math.round(p.height * Math.max(k, 1))]
       const name = `${f.name}, ${p.width} × ${p.height}`
       let big = p
-      for (const with_ of heavy ? (['heavy', 'small'] as const) : (['small'] as const)) {
+      // the heavy one takes minutes on a large photo
+      for (const with_ of heavy && p.width * p.height < 2e6 ? (['heavy', 'small'] as const) : (['small'] as const)) {
         for (const round of files.indexOf(f) ? [''] : [', first time', '']) {
           say(`${name}: enlarging (${with_})`)
           const [made, s] = await timed(() => e.enlarge(with_, p, to, (v) => say(`${name}: enlarging (${with_}), ${Math.round(v * 100)} %`)))

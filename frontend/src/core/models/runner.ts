@@ -10,7 +10,7 @@ export type Enlarger = 'small' | 'heavy'
 type Name = Enlarger | 'mask'
 
 const PROGRAM = 'ort-wasm-simd-threaded.asyncify.wasm'
-const PAD = 48
+const PAD = { small: 36, heavy: 48 } // how far a tile looks past its own part; the small model sees 34 pixels far
 const MASK = 1024
 const MEAN = [0.485, 0.456, 0.406]
 const SPREAD = [0.229, 0.224, 0.225]
@@ -74,7 +74,7 @@ export class Runner {
   }
 
   private tile(name: Enlarger) {
-    if (this.found.device === 'cpu') return 256
+    if (this.found.device === 'cpu') return 512
     if (name === 'small') return 1024
     // its last layers work on 64 values for each of the 16 new pixels, in one buffer
     const most = Math.floor(Math.sqrt(this.room / (64 * 16 * (this.found.half ? 2 : 4))))
@@ -86,8 +86,8 @@ export class Runner {
     const s = await this.session(name)
     const { width: w, height: h, data } = p
     const most = this.tile(name)
-    const rows = cuts(h, most, PAD)
-    const cols = cuts(w, most, PAD)
+    const rows = cuts(h, most, PAD[name])
+    const cols = cuts(w, most, PAD[name])
     const out = new RowResizer([w * 4, h * 4], to, 3)
     const [th, tw] = [rows.size, cols.size]
     let done = 0
