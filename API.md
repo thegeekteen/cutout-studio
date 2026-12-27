@@ -71,10 +71,16 @@ Stroke {
 | GET /api/pictures/{id}/download | | full-size PNG, 300 dpi, attachment |
 | GET /api/pictures/{id}/cut.svg | | the cut line, same size as the PNG, attachment |
 | GET /api/download.zip | query `svg=true`, `ids=a,b` (both optional) | zip of the ready pictures, with cut lines if asked |
-| PUT /api/sheet | `{items: [{id, copies}], mode: "size"\|"fit"\|"own", size_in, gap_mm, paper, corners}` | `{version, size_in, pages: [{width_in, height_in, count}], too_big: string[]}`. `fit` = as large as possible on one page |
-| GET /api/sheet/{version}/{n}/preview.png | | page n, small. 409 when a newer arrangement was made |
-| GET /api/sheet/{version}/{n}/download, /cut.svg | | page n: PNG at 300 dpi, or its cut line |
-| GET /api/sheet/{version}/all.zip | query `svg=true` (optional) | all pages |
+| GET /api/pictures/{id}/sticker.png | query `size` (inches) | the finished sticker at that size, for the sheet editor |
+| GET /api/sheets | | `{sheets: [{id, name, pages, count, revision, pictures}]}` |
+| POST /api/sheets | `{ids: string[], paper}` | Sheet: new, arranged at 3 in |
+| GET /api/sheets/{id} | | Sheet: the above plus `paper, gap_mm, corners, page_sizes` and `items: [{id, picture, page, x, y, size_in, angle, w, h, touches, outside, corner}]`. `x, y` = middle in inches, `angle` clockwise |
+| PATCH /api/sheets/{id} | any of `name, paper, gap_mm, corners, pages, items` | Sheet |
+| POST /api/sheets/{id}/add | `{ids, size_in}` | Sheet: new stickers in free places, the others stay |
+| POST /api/sheets/{id}/arrange | `{mode: "keep"\|"size"\|"fit", size_in}` | Sheet, laid out anew. `fit` = as large as possible on one page |
+| DELETE /api/sheets/{id} | | 204. The pictures stay |
+| GET /api/sheets/{id}/preview.png | | first page, small |
+| GET /api/sheets/{id}/download | query `svg=true` (optional) | PNG at 300 dpi; a zip when there are more pages or cut lines |
 
 Errors: `{detail: string}` with 4xx.
 
