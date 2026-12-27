@@ -7,7 +7,7 @@ import { attempt, edit, note, nothingMissing, put } from '../store'
 const props = defineProps<{ picture: Picture }>()
 const W = props.picture.editor_width!, H = props.picture.editor_height!
 
-type Tool = 'smart' | 'restore' | 'erase'
+type Tool = 'smart' | 'restore' | 'erase' | 'area'
 const tool = ref<Tool>(props.picture.plain_background ? 'smart' : 'restore')
 const size = ref(Math.round(Math.max(W, H) * 0.03))
 const ghost = ref(true)
@@ -31,7 +31,7 @@ function paint() {
   frame = 0
   const c = screen.value, l = layers.value
   if (!c || !l || !painter) return
-  if (live) painter.show(live)
+  if (live && !live.area) painter.show(live)
   const g = c.getContext('2d')!, dpr = devicePixelRatio
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, c.width, c.height)
@@ -50,7 +50,17 @@ function paint() {
     g.strokeRect(x0, y0, x1 - x0, y1 - y0)
   }
   g.setLineDash([])
-  if (pointer.value) {
+  if (live?.area) {
+    g.beginPath()
+    live.points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
+    g.closePath()
+    g.fillStyle = '#ff8f7a55'
+    g.fill()
+    g.lineWidth = 2 / view.z
+    g.strokeStyle = '#ff8f7a'
+    g.stroke()
+  }
+  if (pointer.value && tool.value !== 'area') {
     g.beginPath()
     g.arc(pointer.value.x, pointer.value.y, size.value / 2, 0, 7)
     g.lineWidth = 3 / view.z
@@ -114,7 +124,7 @@ function down(e: PointerEvent) {
     return
   }
   if (e.button) return
-  live = { mode: tool.value === 'erase' ? 'erase' : 'restore', smart: tool.value === 'smart', radius: size.value / 2, points: [[round(q.x), round(q.y)]] }
+  live = { mode: tool.value === 'erase' || tool.value === 'area' ? 'erase' : 'restore', smart: tool.value === 'smart', area: tool.value === 'area', radius: size.value / 2, points: [[round(q.x), round(q.y)]] }
   draw()
 }
 
@@ -137,7 +147,7 @@ function move(e: PointerEvent) {
   if (!live) return
   for (const ev of e.getCoalescedEvents?.() ?? [e]) {
     const r = at(ev), last = live.points.at(-1)!
-    if (Math.hypot(r.x - last[0], r.y - last[1]) > Math.max(live.radius / 8, 1)) live.points.push([round(r.x), round(r.y)])
+    if (Math.hypot(r.x - last[0], r.y - last[1]) > (live.area ? 2 : Math.max(live.radius / 8, 1))) live.points.push([round(r.x), round(r.y)])
   }
   draw()
 }
@@ -150,7 +160,7 @@ function up(e: PointerEvent) {
   const s = live
   live = null
   if (e.type === 'pointercancel') painter!.replay(strokes.value)
-  else add(s)
+  else if (!s.area || s.points.length > 2) add(s)
   draw()
 }
 
@@ -260,12 +270,13 @@ const tools: { id: Tool; name: string; about: string }[] = [
   { id: 'smart', name: 'Bring back, smart', about: 'Paint roughly over a missing part. Only what differs from the background comes back.' },
   { id: 'restore', name: 'Bring back all', about: 'Everything under the brush comes back, background too. Good for white parts on white.' },
   { id: 'erase', name: 'Erase', about: 'Paint over what should go.' },
+  { id: 'area', name: 'Erase an area', about: 'Draw a line around it. Everything inside goes, with a clean edge.' },
 ]
 </script>
 
 <template>
   <div
-    ref="stage" class="stage mat paint" :class="{ pan: space }"
+    ref="stage" class="stage mat paint" :class="{ pan: space, area: tool === 'area' }"
     @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up" @pointerleave="pointer = null"
     @wheel.prevent="(e) => zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY)"
   >
@@ -293,7 +304,7 @@ const tools: { id: Tool; name: string; about: string }[] = [
     </div>
     <p v-if="!picture.plain_background && tool === 'smart'" class="hint">The background here is busy, so the smart brush may bring back too much.</p>
 
-    <label class="slider">
+    <label v-if="tool !== 'area'" class="slider">
       <span>Brush size</span><output>{{ size }}</output>
       <input v-model.number="size" type="range" min="4" max="300" />
     </label>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Settings } from './api'
-import ConfirmButton from './components/ConfirmButton.vue'
+import AskDialog from './components/AskDialog.vue'
 import PictureDetail from './components/PictureDetail.vue'
 import PictureTile from './components/PictureTile.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
-import { addFiles, changeAll, dismiss, ready, removeAll, start, state, waiting } from './store'
+import SheetView from './components/SheetView.vue'
+import { addFiles, changeAll, dismiss, question, ready, remove, start, state, svgToo, waiting } from './store'
 
 const picker = ref<HTMLInputElement>()
 const over = ref(false)
@@ -21,6 +22,29 @@ function step(by: number) {
   const next = ready.value[(i + by + ready.value.length) % ready.value.length]
   if (next) location.replace(`#${next.id}`)
 }
+
+// ---------- choosing several ----------
+
+const chosen = ref(new Set<string>())
+const selected = computed(() => state.pictures.filter((p) => chosen.value.has(p.id)))
+const selectedReady = computed(() => selected.value.filter((p) => p.status === 'ready'))
+let last = ''
+function select(id: string, e: MouseEvent) {
+  const next = new Set(selected.value.map((p) => p.id))
+  const on = !next.has(id)
+  const order = state.pictures.map((p) => p.id)
+  const from = e.shiftKey ? order.indexOf(last) : -1
+  const to = order.indexOf(id)
+  const range = from < 0 ? [id] : order.slice(Math.min(from, to), Math.max(from, to) + 1)
+  range.forEach((i) => (on ? next.add(i) : next.delete(i)))
+  last = id
+  chosen.value = next
+}
+const everything = () => (chosen.value = new Set(state.pictures.map((p) => p.id)))
+const nothing = () => (chosen.value = new Set())
+const zip = (of?: { id: string }[]) => `/api/download.zip?svg=${svgToo.value}${of ? `&ids=${of.map((p) => p.id).join(',')}` : ''}`
+const forSheet = computed(() => (selectedReady.value.length ? selectedReady.value : ready.value))
+const sheetOpen = computed(() => openId.value === 'sheet' && ready.value.length > 0)
 
 function picked(e: Event) {
   const input = e.target as HTMLInputElement
@@ -41,6 +65,12 @@ const progress = computed(() => {
 onMounted(() => {
   start()
   addEventListener('hashchange', () => (openId.value = location.hash.slice(1)))
+  addEventListener('keydown', (e) => {
+    if (openId.value || question.value || (e.target as HTMLElement).matches('input')) return
+    if (e.key === 'Escape') nothing()
+    if (e.key === 'Delete' && selected.value.length) remove(selected.value)
+    if (e.key === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); everything() }
+  })
   addEventListener('paste', (e) => e.clipboardData?.files.length && addFiles(e.clipboardData.files))
 })
 </script>
@@ -50,9 +80,11 @@ onMounted(() => {
     <header>
       <h1>Cutout Studio</h1>
       <span v-if="progress" class="progress" role="status">{{ progress }}</span>
+      <button v-if="waiting.length" type="button" class="btn quiet" @click="remove(waiting)">Cancel{{ waiting.length > 1 ? ' all' : '' }}</button>
       <span class="grow" />
       <button type="button" class="btn" :class="{ main: !ready.length }" aria-label="Add pictures" @click="picker?.click()">Add<span class="long">&nbsp;pictures</span></button>
-      <a v-if="ready.length" class="btn main" href="/api/download.zip" download>Download all<span class="long">&nbsp;({{ ready.length }})</span></a>
+      <button v-if="ready.length" type="button" class="btn" @click="show('sheet')"><span class="long">Sticker sheet</span><span class="short">Sheet</span></button>
+      <a v-if="ready.length" class="btn main" :href="zip()" download>Download<span class="long">&nbsp;all ({{ ready.length }})</span></a>
       <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden @change="picked" />
     </header>
 
@@ -60,14 +92,15 @@ onMounted(() => {
 
     <main v-if="state.pictures.length">
       <ul class="grid">
-        <PictureTile v-for="p in state.pictures" :key="p.id" :picture="p" @open="show(p.id)" />
+        <PictureTile v-for="p in state.pictures" :key="p.id" :picture="p" :selected="chosen.has(p.id)" :selecting="selected.length > 0" @open="show(p.id)" @select="(e) => select(p.id, e)" />
       </ul>
       <aside>
         <details :open="wide">
           <summary>All stickers</summary>
           <SettingsPanel v-if="state.defaults" :settings="state.defaults" @change="(s: Partial<Settings>) => changeAll(s)" />
         </details>
-        <ConfirmButton :ask="`Remove all ${state.pictures.length}?`" @yes="removeAll">Remove all</ConfirmButton>
+        <label class="switch svg"><input v-model="svgToo" type="checkbox" /><span>Add cut lines (SVG) to downloads</span></label>
+        <button type="button" class="btn quiet" @click="remove(state.pictures)">Remove all</button>
         <p v-if="state.health" class="hint device">
           {{ state.health.device === 'gpu' ? 'Using the graphics card.' : 'Using the processor. Each picture takes one to two minutes.' }}
         </p>
@@ -80,8 +113,20 @@ onMounted(() => {
       </button>
     </main>
 
+    <div v-if="selected.length && !openId" class="bar" role="toolbar" aria-label="Selected pictures">
+      <strong>{{ selected.length }} selected</strong>
+      <button v-if="selected.length < state.pictures.length" type="button" class="btn quiet" @click="everything">Select all</button>
+      <button type="button" class="btn quiet" @click="nothing">Clear</button>
+      <span class="grow" />
+      <button v-if="selectedReady.length" type="button" class="btn" @click="show('sheet')">Make a sheet</button>
+      <a v-if="selectedReady.length" class="btn" :href="zip(selectedReady)" download>Download</a>
+      <button type="button" class="btn danger" @click="remove(selected)">Remove</button>
+    </div>
+
+    <SheetView v-if="sheetOpen" :pictures="forSheet" @close="show('')" />
     <PictureDetail v-if="open" :key="open.id" :picture="open" :many="ready.length > 1" @close="show('')" @step="step" />
 
+    <AskDialog />
     <div v-if="over" class="dropping" @dragleave="over = false">Drop to add</div>
     <div class="notes" role="alert">
       <p v-for="n in state.notes" :key="n.id">{{ n.text }} <button type="button" aria-label="Dismiss" @click="dismiss(n.id)">✕</button></p>

@@ -45,6 +45,10 @@ export class Painter {
     if (s.box) {
       const [x0, y0, x1, y1] = s.box
       m.fillRect(x0, y0, x1 - x0, y1 - y0)
+    } else if (s.area) {
+      m.beginPath()
+      s.points.forEach(([x, y], i) => (i ? m.lineTo(x, y) : m.moveTo(x, y)))
+      m.fill('evenodd')
     } else {
       m.lineCap = m.lineJoin = 'round'
       m.lineWidth = s.radius * 2

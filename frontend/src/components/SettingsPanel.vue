@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { Settings } from '../api'
 import { PAPER, unit } from '../store'
+import UnitSwitch from './UnitSwitch.vue'
 
 const props = defineProps<{ settings: Settings }>()
 const emit = defineEmits<{ change: [Partial<Settings>] }>()
@@ -70,10 +71,7 @@ const swatches = ['#ffffff', '#000000', '#ffd447', '#ff7aa8', '#6fc3ff']
             @input="typeSize(($event.target as HTMLInputElement).value)"
           />
         </label>
-        <div class="seg small" role="group" aria-label="Unit">
-          <button type="button" :aria-pressed="unit === 'in'" @click="unit = 'in'">in</button>
-          <button type="button" :aria-pressed="unit === 'cm'" @click="unit = 'cm'">cm</button>
-        </div>
+        <UnitSwitch />
       </div>
       <p v-if="wrongSize" class="hint bad">Between {{ (1 * factor).toFixed(1) }} and {{ (23 * factor).toFixed(1) }} {{ unit }}.</p>
       <div class="row">
@@ -96,6 +94,13 @@ const swatches = ['#ffffff', '#000000', '#ffd447', '#ff7aa8', '#6fc3ff']
           <input
             type="range" min="0.5" max="10" step="0.5" :value="mine.outline_mm"
             @input="set({ outline_mm: +($event.target as HTMLInputElement).value }, 120)"
+          />
+        </label>
+        <label class="slider">
+          <span>Smoothness</span><output>{{ mine.smooth }}</output>
+          <input
+            type="range" min="0" max="100" step="10" :value="mine.smooth"
+            @input="set({ smooth: +($event.target as HTMLInputElement).value }, 120)"
           />
         </label>
         <div class="row">

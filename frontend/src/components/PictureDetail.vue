@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { image, type Picture, type Settings } from '../api'
-import { change, changeAll, remove, sizeText, unit, warnings } from '../store'
+import { change, changeAll, question, remove, sizeText, unit, warnings } from '../store'
 import BrushEditor from './BrushEditor.vue'
-import ConfirmButton from './ConfirmButton.vue'
 import SettingsPanel from './SettingsPanel.vue'
 
 const props = defineProps<{ picture: Picture; many: boolean }>()
@@ -24,12 +23,16 @@ const square = computed(() => (unit.value === 'in' ? perInch.value : perInch.val
 
 const watcher = new ResizeObserver(([e]) => (room.value = { w: e!.contentRect.width, h: e!.contentRect.height }))
 function keys(e: KeyboardEvent) {
+  if (question.value) return
   if ((e.target as HTMLElement).matches('input:not([type=range],[type=checkbox])')) return
   if (e.key === 'Escape') emit('close')
   if (tab.value === 'sticker' && !(e.target as HTMLElement).matches('input') && props.many) {
     if (e.key === 'ArrowRight') emit('step', 1)
     if (e.key === 'ArrowLeft') emit('step', -1)
   }
+}
+async function away() {
+  if (await remove([p.value])) emit('close')
 }
 let before: Element | null = null
 onMounted(() => {
@@ -87,7 +90,8 @@ onBeforeUnmount(() => {
       <SettingsPanel :settings="p.settings" @change="(s: Partial<Settings>) => change(p.id, s)" />
       <div class="foot">
         <button v-if="many" type="button" class="btn" @click="changeAll({ ...p.settings })">Use these for all stickers</button>
-        <ConfirmButton ask="Remove this picture?" @yes="(remove(p.id), $emit('close'))">Remove</ConfirmButton>
+        <a class="btn" :href="`/api/pictures/${p.id}/cut.svg`" download>Download the cut line (SVG)</a>
+        <button type="button" class="btn quiet" @click="away">Remove</button>
       </div>
     </div>
 

@@ -2,6 +2,7 @@ export interface Settings {
   outline: boolean
   outline_mm: number
   color: string
+  smooth: number // 0 = follows every bump, 100 = very round
   fill_holes: boolean
   size_in: number | null // null = as large as the page allows
   paper: 'letter' | 'a4'
@@ -35,6 +36,23 @@ export interface Stroke {
   radius: number
   points: [number, number][]
   box?: Box | null
+  area?: boolean // the points go around the area
+}
+
+export interface SheetRequest {
+  items: { id: string; copies: number }[]
+  mode: 'size' | 'fit' | 'own'
+  size_in: number
+  gap_mm: number
+  paper: 'letter' | 'a4'
+  corners: boolean
+}
+
+export interface SheetResult {
+  version: number
+  size_in: number | null
+  pages: { width_in: number; height_in: number; count: number }[]
+  too_big: string[]
 }
 
 export interface Health {
@@ -77,8 +95,8 @@ export const api = {
   },
   change: (id: string, body: { settings?: Partial<Settings>; name?: string; nothing_missing?: true }) => call<Picture>('PATCH', `/pictures/${id}`, body),
   changeAll: (settings: Partial<Settings>) => call<Listing>('PATCH', '/settings', settings),
-  remove: (id: string) => call<void>('DELETE', `/pictures/${id}`),
-  removeAll: () => call<void>('DELETE', '/pictures'),
+  remove: (ids: string[]) => call<void>('POST', '/pictures/remove', { ids }),
+  sheet: (body: SheetRequest) => call<SheetResult>('PUT', '/sheet', body),
   retry: (id: string) => call<Picture>('POST', `/pictures/${id}/retry`),
   strokes: (id: string) => call<{ strokes: Stroke[] }>('GET', `/pictures/${id}/strokes`),
   paint: (id: string, strokes: Stroke[]) => call<Picture>('PUT', `/pictures/${id}/strokes`, { strokes }),
