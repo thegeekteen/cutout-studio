@@ -20,9 +20,13 @@ FILES = {
     "BiRefNet-general-epoch_244.onnx": (
         "https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-epoch_244.onnx",
         972666916, "58f621f00f5d756097615970a88a791584600dcf7c45b18a0a6267535a1ebd3c"),
+    "BiRefNet-general-epoch_244.pth": (
+        "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-general-epoch_244.pth",
+        885082437, "11341a6a1c12646627e8d28da025bfec8aad027929d377cbe8fd4759636cc77c"),
 }
-IDLE_S = 300          # give the models' memory back after this long without work
-SILENCE_S = 400       # no sign of life for this long means it hangs (one slow step is well under it)
+NOT_FOR = {"gpu": ".onnx", "cpu": ".pth"}  # the same model twice; each device has its fastest form
+IDLE_S = {"gpu": 1200, "cpu": 300}  # give the models' memory back after this long without work (2 GB; 8 GB)
+SILENCE_S = {"gpu": 120, "cpu": 400}  # no sign of life for this long means it hangs
 
 
 class WorkerFailed(Exception):
@@ -42,7 +46,7 @@ class Engine:
         self._lines: queue.Queue = queue.Queue()
         self._lock = threading.Lock()
         self._idle: threading.Timer | None = None
-        self._gpu_failures = 0
+        self._gpu_failures: dict[str, int] = {}  # in a row, for each of the two models
 
     # ---------- model files ----------
 
@@ -50,6 +54,8 @@ class Engine:
         try:
             MODELS.mkdir(parents=True, exist_ok=True)
             for name, (url, size, sha) in FILES.items():
+                if name.startswith("BiRefNet") and name.endswith(NOT_FOR[self.device]):
+                    continue
                 target = MODELS / name
                 if not target.exists() or target.stat().st_size != size:
                     self._download(url, target, size, sha)
@@ -81,8 +87,8 @@ class Engine:
             job = {"op": op, "src": str(src), "dst": str(dst), **more}
             try:
                 self._ask(job, progress)
-                if op == "upscale" and self.device == "gpu":
-                    self._gpu_failures = 0
+                if self.device == "gpu":
+                    self._gpu_failures[op] = 0
             except WorkerFailed as e:
                 if cancelled():
                     raise
@@ -94,12 +100,12 @@ class Engine:
                 self.device = "cpu"
                 self._ask(job, progress)
                 if was == "gpu":
-                    self._gpu_failures += 1
-                    if self._gpu_failures < 2:  # once can be bad luck; twice in a row and we stay on the CPU
+                    self._gpu_failures[op] = self._gpu_failures.get(op, 0) + 1
+                    if self._gpu_failures[op] < 2:  # once can be bad luck; twice in a row and we stay on the CPU
                         self.stop()
                         self.device = "gpu"
             finally:
-                self._idle = threading.Timer(IDLE_S, self._stop_if_idle)
+                self._idle = threading.Timer(IDLE_S[self.device], self._stop_if_idle)
                 self._idle.daemon = True
                 self._idle.start()
 
@@ -119,7 +125,7 @@ class Engine:
 
     def _next(self) -> dict:
         try:
-            m = self._lines.get(timeout=SILENCE_S)
+            m = self._lines.get(timeout=SILENCE_S[self.device])
         except queue.Empty:
             self.stop()
             raise WorkerDied("the model process stopped responding") from None

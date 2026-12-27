@@ -11,7 +11,7 @@ Drop in pictures, get back large transparent PNGs with a sticker outline, ready 
 Then open http://localhost:8700. The first start downloads and builds a lot (over 10 GB with the graphics card, plus 1 GB of models). Later starts take seconds.
 
 - `./start.sh stop` stops it. Pictures and edits stay in `data/`.
-- `./start.sh cpu` leaves the graphics card alone. It is slower: one to two minutes per picture instead of about 15 seconds.
+- `./start.sh cpu` leaves the graphics card alone. It is slower: one to two minutes per picture instead of about 6 seconds (4 when there are many).
 - `CUTOUT_PORT=9000 ./start.sh` uses another port.
 
 You need Docker, nothing else. The graphics card part is made for AMD cards in WSL2. Without one it uses the processor.
@@ -43,7 +43,7 @@ Only small preferences (inches or cm, SVG on or off) are in the browser.
 
 ## For developers
 
-- `backend/app/imaging.py`: cutout, brush, outline, sizes. `worker.py`: the two models, in their own process. `engine.py`: keeps that process alive and falls back to the CPU. `studio.py`: pictures and queue. `sheet.py`: saved sheets, arranging and drawing them. `main.py`: the API, described in `API.md`.
+- `backend/app/imaging.py`: cutout, brush, outline, sizes. `worker.py`: the two models, in their own process; `birefnet.py`: the background model for the graphics card (the processor uses the ONNX file, which is faster there). `engine.py`: keeps that process alive and falls back to the CPU. `studio.py`: pictures and queue. `sheet.py`: saved sheets, arranging and drawing them. `main.py`: the API, described in `API.md`.
 - `frontend/`: Vue 3 and TypeScript. `src/paint.ts` is the browser's copy of the server's brush.
 - `./test.sh` runs the tests.
 - `reference/` and `HANDOFF.md`: the scripts and notes this grew from.

@@ -67,7 +67,7 @@ The corners are partly reserved for sensor marks. Joy 2 is much narrower (about 
 
 AMD Ryzen AI Max+ 388 (Radeon 8060S, `gfx1151`), WSL2 with Docker. No NVIDIA, so no CUDA. Run everything in containers, install nothing in WSL.
 
-**Plan:** upscale on the GPU, BiRefNet on the CPU, and still work (slowly) with no GPU.
+**Since 2026-12-28 both models run on the GPU.** The first plan was: upscale on the GPU, BiRefNet on the CPU, and still work (slowly) with no GPU. These were the times of that plan:
 
 | Per picture | Time |
 |---|---|
@@ -90,7 +90,13 @@ Every run needs `--device /dev/dxg` and `-v /usr/lib/wsl/lib/libdxcore.so:/usr/l
 
 **Do not use ROCm 10.2.0:** it crashes on real models with a memory aperture violation.
 
-**Do not try BiRefNet on the GPU.** It never ran. On 7.2.1 the MIGraphX compile failed after 39 minutes; with deeper templates and stack it grew to 43 GB and Linux killed it after over 3 hours. On the CPU it takes about 10 s. The `onnxruntime_migraphx` line in `reference/Dockerfile.rocm721` belongs to those attempts and can go.
+**BiRefNet on the GPU: with PyTorch, not with ONNX** (tested 2026-12-28 on ROCm 7.2.1).
+- The PyTorch weights in half precision take about 0.5 s instead of 8 s, with 2 GB of memory. The mask is the same apart from at most 0.03 % of the pixels. The code is `backend/app/birefnet.py`; it gives the same numbers as the authors' code, and the ONNX file is the one that is slightly off.
+- On the CPU the ONNX file stays: 8 s against 15 s for PyTorch.
+- Real-ESRGAN in half precision is a third faster too. New tile sizes cost almost nothing, so tiles are cut to fit the picture. An overlap of 16 px was too small: up to 1 % of the pixels differed from a picture done in one piece. 48 px fixes that.
+- All steps: about 6 s per picture, 4 s each for a batch of 37 (it was 23 s in the same test).
+
+**Do not try the ONNX version with MIGraphX.** It never ran. On 7.2.1 the MIGraphX compile failed after 39 minutes; with deeper templates and stack it grew to 43 GB and Linux killed it after over 3 hours. On the CPU it takes about 10 s. The `onnxruntime_migraphx` line in `reference/Dockerfile.rocm721` belongs to those attempts and can go.
 
 ### Practical notes
 

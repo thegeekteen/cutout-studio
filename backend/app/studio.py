@@ -152,6 +152,8 @@ class Studio:
         self.wake = threading.Condition()
         self.closing = False
         self.pool = ThreadPoolExecutor(max_workers=min(os.cpu_count() or 2, 8))
+        self.finishing = ThreadPoolExecutor(max_workers=2)  # pictures that are done with the models
+        self.parts = ThreadPoolExecutor(max_workers=6)      # work on one picture, side by side; waits for nothing
         self._load()
 
     def _load(self):
@@ -297,75 +299,100 @@ class Studio:
                 if p is None:
                     continue
                 p.status = "processing"
-            try:
-                self._process(p)
-                p.status = "ready"
-            except Exception as e:  # noqa: BLE001 - one bad picture must not stop the rest
-                if p.deleted:
-                    shutil.rmtree(p.folder, ignore_errors=True)
-                if self.closing or p.deleted:
-                    continue
+            # the next picture can use the models while this one is being finished
+            if self._attempt(p, self._use_models):
+                self.finishing.submit(self._finish_up, p)
+
+    def _attempt(self, p: Picture, step) -> bool:
+        try:
+            step(p)
+            return True
+        except Exception as e:  # noqa: BLE001 - one bad picture must not stop the rest
+            if p.deleted:
+                shutil.rmtree(p.folder, ignore_errors=True)
+            elif not self.closing:
                 log.exception("%s failed", p.name)
-                p.status, p.error = "failed", str(e)[:300] or type(e).__name__
-            p.step, p.progress = None, 0.0
-            p.revision += 1
-            p.save()
+                self._settle(p, "failed", str(e)[:300] or type(e).__name__)
+            return False
+
+    def _finish_up(self, p: Picture):
+        if self._attempt(p, self._clean_up):
+            self._settle(p, "ready")
+
+    @staticmethod
+    def _settle(p: Picture, status: str, error: str | None = None):
+        p.step, p.progress = None, 0.0
+        p.revision += 1
+        p.status, p.error = status, error
+        p.save()
 
     def _waiting(self) -> Picture | None:
         return next((p for p in self.pictures.values() if p.status == "queued"), None)
 
-    def _process(self, p: Picture):
-        def at(step, start, end):
-            def report(f):
-                p.progress = start + (end - start) * f
-            p.step = step
-            report(0)
-            return report
+    @staticmethod
+    def _at(p: Picture, step: str, start: float, end: float):
+        def report(f):
+            p.progress = start + (end - start) * f
+        p.step = step
+        report(0)
+        return report
 
+    @staticmethod
+    def _size(p: Picture) -> list[int]:
+        k = MASTER / max(p.facts["input"])
+        return [max(round(v * k), 1) for v in p.facts["input"]]
+
+    def _use_models(self, p: Picture):
         w, h = p.facts["input"]
-        k = MASTER / max(w, h)
-        size = [max(round(w * k), 1), max(round(h * k), 1)]
-        report = at("enlarging", 0.02, 0.5)
+        size = self._size(p)
+        report = self._at(p, "enlarging", 0.02, 0.6)
         if max(w, h) >= BIG_ENOUGH:
             with Image.open(p.file("input.png")) as i:
                 i.resize(size, Image.LANCZOS).save(p.file("big.png"), compress_level=1)
         else:
             self.engine.run("upscale", p.file("input.png"), p.file("big.png"), report, lambda: p.deleted, size=size)
 
-        at("removing_background", 0.5, 0.85)
+        self._at(p, "removing_background", 0.6, 0.7)
         if p.facts["own_alpha"]:
             with Image.open(p.file("input_alpha.png")) as i:
                 i.resize(size, Image.BICUBIC).save(p.file("mask.png"), compress_level=1)
         else:
             self.engine.run("mask", p.file("big.png"), p.file("mask.png"), cancelled=lambda: p.deleted)
+        self._at(p, "cleaning_edges", 0.7, 1)
 
-        at("cleaning_edges", 0.85, 1)
+    def _clean_up(self, p: Picture):
+        size = self._size(p)
         rgb = np.asarray(Image.open(p.file("big.png")).convert("RGB"))
         a = im.drop_specks(im.crisp(np.asarray(Image.open(p.file("mask.png"))) / 255))
         if not (a > 0.5).any():
             log.warning("%s: no subject found", p.name)
         colours = im.by_colour(rgb, a)
-        base = im.with_clean_colours(rgb, a)
-        p.progress = 0.93
-        smart = im.with_clean_colours(rgb, colours.smart)
-        Image.fromarray(base).save(p.file("base.png"), compress_level=1)
-        Image.fromarray(smart).save(p.file("smart.png"), compress_level=1)
-
+        base, smart = self.parts.map(im.with_clean_colours, (rgb, rgb), (a, colours.smart))
+        p.progress = 0.85
         e = min(EDITOR / max(size), 1)
         ed = (max(round(size[0] * e), 1), max(round(size[1] * e), 1))
-        for name, arr in (("source", rgb), ("base", base), ("smart", smart)):
-            Image.fromarray(arr).resize(ed, Image.LANCZOS).save(p.file(f"editor_{name}.png"), compress_level=1)
+        self._save(p, base=(base, None), smart=(smart, None),
+                   editor_source=(rgb, ed), editor_base=(base, ed), editor_smart=(smart, ed))
         with p.lock:
             p.facts |= {
                 "master": size, "editor": list(ed), "plain": colours.plain and not p.facts["own_alpha"],
                 "missing": [] if p.facts["own_alpha"] else
                 [[round(v * ed[0] / size[0], 1) for v in box] for box in im.missing_parts(a, colours)],
             }
-            self._cut(p)
+            self._cut(p, base)
 
-    def _cut(self, p: Picture):
+    def _save(self, p: Picture, **pictures: tuple[np.ndarray, tuple[int, int] | None]):
+        """Several files at the same time, each at its own size."""
+        def one(name, arr, size):
+            i = Image.fromarray(arr)
+            (i.resize(size, Image.LANCZOS) if size else i).save(p.file(f"{name}.png"), compress_level=1)
+        for job in [self.parts.submit(one, name, *what) for name, what in pictures.items()]:
+            job.result()
+
+    def _cut(self, p: Picture, base: np.ndarray | None = None):
         """Base cutout + brush strokes -> the art that gets its outline and size."""
-        base = _rgba(p.file("base.png"))
+        if base is None:
+            base = _rgba(p.file("base.png"))
         if p.strokes:
             rgb = np.asarray(Image.open(p.file("big.png")).convert("RGB"))
             smart = _rgba(p.file("smart.png"))[..., 3].astype(np.float32) / 255
@@ -374,9 +401,9 @@ class Studio:
         if box is None:
             p.facts["content"] = None
             return
-        art = Image.fromarray(base).crop(box)
-        art.save(p.file("art.png"), compress_level=1)
-        k = min(PREVIEW * 1.2 / max(art.size), 1)
-        art.resize((max(round(art.width * k), 1), max(round(art.height * k), 1)), Image.LANCZOS).save(
-            p.file("art_small.png"), compress_level=1)
-        p.facts["content"] = list(art.size)
+        x0, y0, x1, y1 = box
+        art = base[y0:y1, x0:x1].copy()
+        w, h = x1 - x0, y1 - y0
+        k = min(PREVIEW * 1.2 / max(w, h), 1)
+        self._save(p, art=(art, None), art_small=(art, (max(round(w * k), 1), max(round(h * k), 1))))
+        p.facts["content"] = [w, h]

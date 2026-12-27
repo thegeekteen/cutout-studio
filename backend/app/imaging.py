@@ -47,8 +47,8 @@ def with_clean_colours(rgb: np.ndarray, a: np.ndarray) -> np.ndarray:
     """RGBA with the old background colour taken out of the see-through edge pixels."""
     from pymatting import estimate_foreground_ml
 
-    fg = estimate_foreground_ml(rgb.astype(np.float64) / 255, a.astype(np.float64))
-    out = (np.dstack([fg, a]).clip(0, 1) * 255).round().astype(np.uint8)
+    fg = estimate_foreground_ml(rgb.astype(np.float32) / 255, a.astype(np.float32))
+    out = np.dstack([(v.clip(0, 1) * 255).round().astype(np.uint8) for v in (fg, a)])
     out[out[..., 3] == 0] = 0
     return out
 

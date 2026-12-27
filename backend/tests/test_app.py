@@ -332,3 +332,27 @@ def test_cut_lines_and_chosen_downloads(web):
     assert r.headers["content-type"].startswith("image/svg") and 'filename="a.svg"' in r.headers["content-disposition"]
     z = zipfile.ZipFile(io.BytesIO(web.get(f"/api/download.zip?svg=true&ids={ids[1]}").content))
     assert sorted(z.namelist()) == ["b.png", "b.svg"]
+
+
+def test_next_picture_starts_while_one_is_being_finished(web, engine, monkeypatch):
+    go, real = threading.Event(), st.im.by_colour
+    monkeypatch.setattr(st.im, "by_colour", lambda *a: (go.wait(20), real(*a))[1])
+    a, b = (p["id"] for p in add(web, ("a.png", picture("PNG")), ("b.png", picture("PNG")))["pictures"])
+    for _ in range(200):
+        if len(engine.jobs) == 4:
+            break
+        time.sleep(0.02)
+    assert engine.jobs == ["upscale", "mask"] * 2  # both are done with the models, neither is finished
+    assert web.get(f"/api/pictures/{a}").json()["status"] == "processing"
+    go.set()
+    wait(web, a), wait(web, b)
+
+
+def test_failure_while_finishing_is_shown_and_can_be_retried(web, monkeypatch):
+    real = st.im.by_colour
+    monkeypatch.setattr(st.im, "by_colour", lambda *a: 1 / 0)
+    pid = add(web, ("a.png", picture("PNG")))["pictures"][0]["id"]
+    assert "zero" in wait(web, pid, "failed")["error"]
+    monkeypatch.setattr(st.im, "by_colour", real)
+    assert web.post(f"/api/pictures/{pid}/retry").status_code == 200
+    wait(web, pid)
