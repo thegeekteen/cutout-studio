@@ -226,42 +226,100 @@ def solid_parts(im, dpi=300):
     return n - 1, lab
 
 
-@pytest.mark.parametrize("body", [
-    {"mode": "size", "size_in": 2.5, "gap_mm": 3}, {"mode": "size", "size_in": 4, "gap_mm": 0},
-    {"mode": "fit", "gap_mm": 5}, {"mode": "own", "gap_mm": 2, "paper": "a4", "corners": False},
-])
-def test_sheets_never_overlap(web, body):
-    import cv2
+@pytest.fixture
+def three(web):
     ids = [p["id"] for p in add(web, ("a.jpg", picture()), ("b.jpg", picture(size=(400, 300))), ("c.jpg", picture()))["pictures"]]
     for i in ids:
         wait(web, i)
-    web.patch("/api/settings", json={"size_in": 3})
-    got = web.put("/api/sheet", json={"items": [{"id": i, "copies": 4} for i in ids], **body}).json()
-    assert got["too_big"] == [] and sum(p["count"] for p in got["pages"]) == 12
-    if body["mode"] == "fit":
-        assert len(got["pages"]) == 1 and got["size_in"] > 1.5
-    limit = (7.2, 10.62) if body.get("paper") == "a4" else (7.44, 9.94)
-    for n, page in enumerate(got["pages"], 1):
-        im = opened(web.get(f"/api/sheet/{got['version']}/{n}/download"))
-        assert im.width / 300 <= limit[0] and im.height / 300 <= limit[1]
+    return ids
+
+
+def pages_of(web, sheet):
+    r = web.get(f"/api/sheets/{sheet['id']}/download?svg=true")
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    return {n: z.read(n) for n in sorted(z.namelist())}
+
+
+@pytest.mark.parametrize("gap,mode", [(3, {"mode": "size", "size_in": 2.5}), (0, {"mode": "size", "size_in": 4}), (5, {"mode": "fit"})])
+def test_arranged_stickers_never_overlap(web, three, gap, mode):
+    import cv2
+    s = web.post("/api/sheets", json={"ids": three * 4}).json()
+    web.patch(f"/api/sheets/{s['id']}", json={"gap_mm": gap})
+    s = web.post(f"/api/sheets/{s['id']}/arrange", json=mode).json()
+    assert len(s["items"]) == 12 and not any(i["touches"] or i["corner"] or i["outside"] for i in s["items"])
+    if mode["mode"] == "fit":
+        assert s["pages"] == 1 and s["items"][0]["size_in"] > 1.5
+    files = pages_of(web, s)
+    pngs = [v for k, v in files.items() if k.endswith(".png")]
+    svgs = [v for k, v in files.items() if k.endswith(".svg")]
+    assert len(pngs) == len(svgs) == s["pages"]
+    for n, (png, svg, size) in enumerate(zip(pngs, svgs, s["page_sizes"]), 1):
+        im = Image.open(io.BytesIO(png))
+        assert im.width <= 2232 and im.height <= 2982
+        assert im.size == pytest.approx((size["width_in"] * 300, size["height_in"] * 300), abs=8)
         count, lab = solid_parts(im)
-        assert count == page["count"]         # every sticker is an island of its own
+        assert count == sum(i["page"] == n for i in s["items"]) == svg.decode().count("M")
         for k in range(1, count + 1):         # and the gap around it is really there
-            me = (lab == k).astype(np.uint8)
-            away = cv2.distanceTransform(1 - me, cv2.DIST_L2, 5)
+            away = cv2.distanceTransform((lab != k).astype(np.uint8), cv2.DIST_L2, 5)
             others = away[(lab > 0) & (lab != k)]
-            assert not len(others) or others.min() >= body["gap_mm"] / 25.4 * 300 - 2
-    svg = web.get(f"/api/sheet/{got['version']}/1/cut.svg").text
-    assert svg.count("M") == got["pages"][0]["count"]
-    z = zipfile.ZipFile(io.BytesIO(web.get(f"/api/sheet/{got['version']}/all.zip?svg=true").content))
-    assert len(z.namelist()) == 2 * len(got["pages"])
-    assert web.get(f"/api/sheet/{got['version'] - 1}/1/preview.png").status_code == 409
+            assert not len(others) or others.min() >= gap / 25.4 * 300 - 2
 
 
-def test_sheet_says_what_does_not_fit(web):
-    p = wait(web, add(web, ("a.jpg", picture()))["pictures"][0]["id"])
-    got = web.put("/api/sheet", json={"items": [{"id": p["id"], "copies": 2}], "mode": "size", "size_in": 20}).json()
-    assert got["pages"] == [] and got["too_big"] == ["a"]
+def test_a_sheet_is_kept_with_every_change(web, three, tmp_path, engine):
+    s = web.post("/api/sheets", json={"ids": three}).json()
+    items = s["items"]
+    items[0] |= {"x": 3.5, "y": 8, "angle": 33.5, "size_in": 2}
+    got = web.patch(f"/api/sheets/{s['id']}", json={"name": "Party", "items": items, "pages": 2}).json()
+    with TestClient(create_app(tmp_path, engine), base_url="http://localhost:8700") as again:
+        back = again.get(f"/api/sheets/{s['id']}").json()
+        assert back["name"] == "Party" and back["pages"] == 2
+        assert back["items"] == got["items"] and back["items"][0]["angle"] == 33.5
+        assert [q["name"] for q in again.get("/api/sheets").json()["sheets"]] == ["Party"]
+    assert web.get(f"/api/sheets/{s['id']}/preview.png").status_code == 200
+    assert web.delete(f"/api/sheets/{s['id']}").status_code == 204
+    assert web.get("/api/sheets").json()["sheets"] == []
+    assert not list((tmp_path / "sheets").iterdir())
+
+
+def test_a_moved_sticker_prints_where_it_was_put(web, three):
+    s = web.post("/api/sheets", json={"ids": three[:1]}).json()
+    one = s["items"][0] | {"x": 4, "y": 5, "angle": 0}
+    two = one | {"id": "second", "x": 2, "y": 2, "angle": 90}
+    s = web.patch(f"/api/sheets/{s['id']}", json={"items": [one, two]}).json()
+    im = opened(web.get(f"/api/sheets/{s['id']}/download"))
+    count, lab = solid_parts(im)
+    assert count == 2
+    mids = sorted((np.mean(np.nonzero((lab == k).any(0))), np.mean(np.nonzero((lab == k).any(1)))) for k in (1, 2))
+    assert (mids[1][0] - mids[0][0], mids[1][1] - mids[0][1]) == pytest.approx((600, 900), abs=4)
+
+
+def test_problems_are_reported(web, three):
+    s = web.post("/api/sheets", json={"ids": three}).json()
+    a, b, c = s["items"]
+    a |= {"x": 3.5, "y": 3, "angle": 0}
+    b |= {"x": 4.0, "y": 3.5, "angle": 0}
+    c |= {"x": 7.0, "y": 9.5, "angle": 0}
+    a, b, c = web.patch(f"/api/sheets/{s['id']}", json={"items": [a, b, c]}).json()["items"]
+    assert (a["touches"], b["touches"], c["touches"]) == (True, True, False)
+    assert c["outside"] and c["corner"] and not a["outside"] and not a["corner"]
+    r = web.post(f"/api/sheets/{s['id']}/arrange", json={"mode": "size", "size_in": 20})
+    assert r.status_code == 409 and "Too big" in r.json()["detail"]
+    assert web.patch(f"/api/sheets/{s['id']}", json={"items": [a | {"size_in": 99}]}).status_code == 422
+
+
+def test_adding_moves_nothing_and_removed_pictures_leave(web, three):
+    s = web.post("/api/sheets", json={"ids": three[:2]}).json()
+    turned = [s["items"][0] | {"angle": 20, "x": 3.5, "y": 2.5}, s["items"][1] | {"x": 3.5, "y": 7}]
+    web.patch(f"/api/sheets/{s['id']}", json={"items": turned})
+    got = web.post(f"/api/sheets/{s['id']}/add", json={"ids": [three[2]] * 5, "size_in": 2}).json()
+    keep = ("id", "x", "y", "angle", "page")
+    assert [[i[k] for k in keep] for i in got["items"][:2]] == [[i[k] for k in keep] for i in turned]
+    assert len(got["items"]) == 7 and not any(i["touches"] for i in got["items"])
+    web.delete(f"/api/pictures/{three[2]}")
+    assert len(web.get(f"/api/sheets/{s['id']}").json()["items"]) == 2
+    web.post("/api/pictures/remove", json={"ids": three})
+    assert web.get(f"/api/sheets/{s['id']}/download").status_code == 409
+    assert web.get(f"/api/sheets/{s['id']}/preview.png").status_code == 200
 
 
 def test_cut_lines_and_chosen_downloads(web):

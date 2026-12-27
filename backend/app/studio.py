@@ -88,20 +88,22 @@ class Picture:
                 self._shown = (self.revision, png, n, f)
             return self._shown[1:]
 
-    def drawing(self, settings: dict | None = None, dpi: float = im.DPI) -> Image.Image:
-        """The finished sticker, full quality, optionally with other settings than its own."""
+    def drawing(self, settings: dict | None = None, dpi: float = im.DPI, small: bool = False):
+        """The finished sticker and its size, optionally with other settings than its own. `small` is
+        faster, for looking at."""
         with self.lock:
             settings = dict(settings or self.settings)
             if self.deleted or not self.facts.get("content"):
                 raise Refused("There is nothing left of this picture. Undo some erasing first.")
-            with Image.open(self.file("art_small.png")) as small:
-                f = im.finish(small, self.facts["content"], settings)
-            art = Image.open(self.file("art.png"))
+            art = Image.open(self.file("art_small.png"))
+            f = im.finish(art, self.facts["content"], settings)
+            if not small:
+                art = Image.open(self.file("art.png"))
             art.load()
-        return im.render(art, f.drawn, settings, dpi * f.zoom)[0]
+        return im.render(art, f.drawn, settings, dpi * f.zoom)[0], f.size
 
     def files(self, svg: bool = False, png: bool = True) -> list[tuple[str, bytes]]:
-        out = self.drawing()
+        out, _ = self.drawing()
         made = [(f"{self.name}.png", png_bytes(out, level=4, dpi=(im.DPI, im.DPI)))] if png else []
         if svg:
             made.append((f"{self.name}.svg", im.cut_line(np.asarray(out.getchannel("A")), im.DPI).encode()))

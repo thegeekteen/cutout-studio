@@ -10,14 +10,14 @@ from urllib.parse import quote, urlsplit
 import threading
 
 import numpy as np
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .engine import Engine
 from .imaging import DPI, MAX_IN, cut_line
-from .sheet import MOST, Page, arrange, draw
+from .sheet import MOST, Sheets, drawn
 from .studio import Picture, Refused, Studio, png_bytes
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -72,18 +72,36 @@ class Ids(BaseModel):
     ids: list[str] = Field(max_length=5000)
 
 
-class SheetItem(BaseModel):
-    id: str
-    copies: int = Field(ge=1, le=100)
-
-
-class Sheet(BaseModel):
-    items: list[SheetItem] = Field(min_length=1, max_length=MOST)
-    mode: Literal["size", "fit", "own"] = "size"
-    size_in: float = Field(default=3, ge=1, le=MAX_IN)
-    gap_mm: float = Field(default=3, ge=0, le=20)
+class NewSheet(Ids):
     paper: Literal["letter", "a4"] = "letter"
-    corners: bool = True
+
+
+class SheetItem(BaseModel):
+    id: str = Field(pattern=r"^[0-9a-zA-Z-]{1,40}$")
+    picture: str = Field(max_length=40)
+    page: int = Field(ge=1, le=99)
+    x: float = Field(ge=-30, le=30)
+    y: float = Field(ge=-30, le=30)
+    size_in: float = Field(ge=0.5, le=MAX_IN)
+    angle: float = Field(ge=0, lt=360)
+
+
+class SheetChange(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    paper: Literal["letter", "a4"] | None = None
+    gap_mm: float | None = Field(default=None, ge=0, le=20)
+    corners: bool | None = None
+    pages: int | None = Field(default=None, ge=1, le=99)
+    items: list[SheetItem] | None = Field(default=None, max_length=MOST)
+
+
+class SheetAdd(Ids):
+    size_in: float = Field(default=3, ge=0.5, le=MAX_IN)
+
+
+class Arrange(BaseModel):
+    mode: Literal["keep", "size", "fit"]
+    size_in: float = Field(default=3, ge=0.5, le=MAX_IN)
 
 
 class Strokes(BaseModel):
@@ -234,59 +252,84 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
             raise HTTPException(409, "No picture is ready yet.")
         return zipped("stickers.zip", studio, [lambda p=p: p.files(svg) for p in chosen])
 
-    # ---------- several stickers on a page ----------
+    # ---------- sticker sheets ----------
 
-    sheet: dict = {"version": 0, "pages": []}  # the last arrangement; small enough to keep just one
+    sheets = Sheets(root, studio)
+    app.state.sheets = sheets
 
-    @app.put("/api/sheet")
-    def arrange_sheet(body: Sheet):
-        items = [(p, i.copies) for i in body.items
-                 if (p := studio.pictures.get(i.id)) and p.status == "ready" and p.facts.get("content")]
-        if not items:
-            raise HTTPException(409, "Choose at least one finished sticker.")
-        if sum(n for _, n in items) > MOST:
-            raise HTTPException(422, f"That is more than {MOST} stickers. Make a few batches instead.")
-        try:
-            pages, skipped, size = arrange(items, body.mode, body.size_in, body.gap_mm, body.paper, body.corners, studio.pool)
-        except OSError as e:
-            raise HTTPException(409, "A sticker was removed meanwhile. Try again.") from e
-        sheet.update(version=sheet["version"] + 1, pages=pages)
-        return {
-            "version": sheet["version"], "size_in": size,
-            "pages": [{"width_in": round(p.size[0], 3), "height_in": round(p.size[1], 3), "count": len(p.placed)} for p in pages],
-            "too_big": sorted({p.name for p in skipped}),
-        }
+    def sheet(sid: str) -> dict:
+        s = sheets.all.get(sid)
+        if s is None:
+            raise HTTPException(404, "That sheet is gone.")
+        return s
 
-    def page_of(n: int, version: int) -> Page:
-        if version != sheet["version"] or not 1 <= n <= len(sheet["pages"]):
-            raise HTTPException(409, "The sheet has changed. Open it again.")
-        return sheet["pages"][n - 1]
+    @app.get("/api/sheets")
+    def all_sheets():
+        return {"sheets": [sheets.brief(s) for s in sorted(sheets.all.values(), key=lambda s: s["added"])]}
 
-    def page_files(n: int, p: Page, svg: bool) -> list[tuple[str, bytes]]:
-        out = draw(p, DPI, studio.pool)
-        files = [(f"sheet-{n}.png", png_bytes(out, 4, dpi=(DPI, DPI)))]
-        return files + [(f"sheet-{n}.svg", cut_line(np.asarray(out.getchannel("A")), DPI).encode())] if svg else files
+    @app.post("/api/sheets")
+    def new_sheet(body: NewSheet):
+        return sheets.full(made(lambda: sheets.create(body.ids, body.paper)))
 
-    @app.get("/api/sheet/{version}/{n}/preview.png")
-    def sheet_preview(version: int, n: int):
-        p = page_of(n, version)
-        return Response(made(lambda: png_bytes(draw(p, 110, studio.pool))), media_type="image/png", headers=keep)
+    @app.get("/api/sheets/{sid}")
+    def one_sheet(sid: str):
+        return sheets.full(sheet(sid))
 
-    @app.get("/api/sheet/{version}/{n}/download")
-    def sheet_page(version: int, n: int):
-        p = page_of(n, version)
-        return sent(*made(lambda: page_files(n, p, False))[0])
+    @app.patch("/api/sheets/{sid}")
+    def change_sheet(sid: str, body: SheetChange):
+        s = sheet(sid)
+        sheets.update(s, body.model_dump(exclude_none=True))
+        return sheets.full(s)
 
-    @app.get("/api/sheet/{version}/{n}/cut.svg")
-    def sheet_cut(version: int, n: int):
-        p = page_of(n, version)
-        return sent(*made(lambda: page_files(n, p, True))[1])
+    @app.delete("/api/sheets/{sid}", status_code=204)
+    def remove_sheet(sid: str):
+        sheets.remove(sheet(sid))
 
-    @app.get("/api/sheet/{version}/all.zip")
-    def sheet_all(version: int, svg: bool = False):
-        page_of(1, version)
+    @app.post("/api/sheets/{sid}/add")
+    def add_to_sheet(sid: str, body: SheetAdd):
+        s = sheet(sid)
+        made(lambda: sheets.add(s, body.ids, body.size_in))
+        return sheets.full(s)
+
+    @app.post("/api/sheets/{sid}/arrange")
+    def arrange_sheet(sid: str, body: Arrange):
+        s = sheet(sid)
+        made(lambda: sheets.arrange(s, body.mode, body.size_in))
+        return sheets.full(s)
+
+    @app.get("/api/pictures/{pid}/sticker.png")
+    def sticker(pid: str, size: float = Query(ge=0.5, le=MAX_IN)):
+        """The finished sticker at one size, to put on a sheet: the outline keeps its millimetres."""
+        p = ready(pid)
+        return Response(made(lambda: png_bytes(drawn(p, size, min(200, 1000 / size))[0])), media_type="image/png", headers=keep)
+
+    def filled(s: dict) -> list[int]:
+        pages = sorted({i["page"] for i in sheets.live(s)})
+        if not pages:
+            raise HTTPException(409, "There is nothing on this sheet yet.")
+        return pages
+
+    def page_files(s: dict, n: int, svg: bool) -> list[tuple[str, bytes]]:
+        out = sheets.draw(s, n, DPI)
+        name = s["name"] if s["pages"] == 1 else f"{s['name']} page {n}"
+        files = [(f"{name}.png", png_bytes(out, 4, dpi=(DPI, DPI)))]
+        return files + [(f"{name}.svg", cut_line(np.asarray(out.getchannel("A")), DPI).encode())] if svg else files
+
+    @app.get("/api/sheets/{sid}/preview.png")
+    def sheet_preview(sid: str):
+        s = sheet(sid)
+        page = next(iter(sorted({i["page"] for i in sheets.live(s)})), 1)
+        return Response(made(lambda: png_bytes(sheets.draw(s, page, 60, whole=True))), media_type="image/png", headers=keep)
+
+    @app.get("/api/sheets/{sid}/download")
+    def sheet_download(sid: str, svg: bool = False):
+        """One page without a cut line is a PNG; anything more is a zip."""
+        s = sheet(sid)
+        pages = filled(s)
+        if len(pages) == 1 and not svg:
+            return sent(*made(lambda: page_files(s, pages[0], False))[0])
         # one page at a time: drawing a page already uses the pool
-        return zipped("sheets.zip", None, [lambda n=n, p=p: page_files(n, p, svg) for n, p in enumerate(sheet["pages"], 1)])
+        return zipped(f"{s['name']}.zip", None, [lambda n=n: page_files(s, n, svg) for n in pages])
 
     page = page or Path(os.environ.get("CUTOUT_PAGE", "/srv/page"))
     if page.is_dir():
