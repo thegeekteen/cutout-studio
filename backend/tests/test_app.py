@@ -283,6 +283,8 @@ def test_a_sheet_is_kept_with_every_change(web, three, tmp_path, engine):
 
 def test_a_moved_sticker_prints_where_it_was_put(web, three):
     s = web.post("/api/sheets", json={"ids": three[:1]}).json()
+    im = opened(web.get(f"/api/pictures/{three[0]}/sticker.png?size=3"))   # what the editor shows
+    assert im.width / im.height == pytest.approx(s["items"][0]["w"] / s["items"][0]["h"], abs=0.01)
     one = s["items"][0] | {"x": 4, "y": 5, "angle": 0}
     two = one | {"id": "second", "x": 2, "y": 2, "angle": 90}
     s = web.patch(f"/api/sheets/{s['id']}", json={"items": [one, two]}).json()

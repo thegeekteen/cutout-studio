@@ -1,8 +1,9 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { api, image, type Health, type Listing, type Picture, type Settings } from './api'
+import { api, image, type Health, type Listing, type Picture, type Settings, type SheetBrief } from './api'
 
 export const state = reactive({
   pictures: [] as Picture[],
+  sheets: [] as SheetBrief[],
   defaults: null as Settings | null,
   health: null as Health | null,
   uploading: 0,
@@ -86,8 +87,11 @@ async function poll() {
   try {
     const before = edits
     if (!state.health?.ready) state.health = await api.health()
-    const l = await api.list()
-    if (before === edits && !pending) take(l)
+    const [l, s] = await Promise.all([api.list(), api.sheets()])
+    if (before === edits && !pending) {
+      take(l)
+      state.sheets = s.sheets
+    }
     if (lost) state.notes = []
     lost = false
   } catch (e) {
@@ -140,21 +144,51 @@ export async function remove(pictures: Picture[]): Promise<boolean> {
   if (!n) return false
   const unfinished = pictures.filter((p) => p.status === 'queued' || p.status === 'processing').length
   const cancel = unfinished === n
+  const sheets = state.sheets.filter((s) => s.pictures.some((id) => pictures.some((p) => p.id === id))).map((s) => s.name)
   const yes = await ask({
     title: cancel ? (n === 1 ? `Cancel ${pictures[0]!.name}?` : `Cancel ${n} pictures?`) : n === 1 ? `Remove ${pictures[0]!.name}?` : `Remove ${n} pictures?`,
     text: cancel
       ? `${n === 1 ? 'It leaves' : 'They leave'} the list without being cut out. Finished stickers stay.`
-      : `The cutout and any brush work are deleted. Your original ${n === 1 ? 'file is' : 'files are'} not touched.`,
+      : `The cutout and any brush work are deleted. Your original ${n === 1 ? 'file is' : 'files are'} not touched.${sheets.length ? ` ${n === 1 ? 'It also disappears' : 'They also disappear'} from ${sheets.join(', ')}.` : ''}`,
     yes: cancel ? (n === 1 ? 'Cancel it' : 'Cancel them') : 'Remove',
     no: cancel ? 'Keep going' : 'Keep',
     images: pictures.map((p) => image(p, 'thumb')),
   })
   if (!yes) return false
   const ids = pictures.map((p) => p.id)
+  edits++
   ids.forEach((id) => gone.add(id))
   state.pictures = state.pictures.filter((p) => !gone.has(p.id))
   const ok = await attempt(() => api.remove(ids).then(() => true))
   if (!ok) ids.forEach((id) => gone.delete(id)) // they come back with the next look at the server
+  return true
+}
+
+export async function newSheet(ids: string[]): Promise<string | undefined> {
+  const s = await attempt(() => api.newSheet(ids, state.defaults?.paper ?? 'letter'))
+  if (s) seenSheet(s)
+  return s?.id
+}
+
+/** Keeps the list on the main page in step with the editor. */
+export function seenSheet(s: SheetBrief) {
+  edits++
+  const { id, name, pages, count, revision, pictures } = s
+  const brief = { id, name, pages, count, revision, pictures }
+  const i = state.sheets.findIndex((q) => q.id === id)
+  if (i < 0) state.sheets.push(brief)
+  else state.sheets[i] = brief
+}
+
+export async function removeSheet(s: SheetBrief): Promise<boolean> {
+  const yes = await ask({
+    title: `Delete ${s.name}?`, text: 'Only the sheet goes. The stickers on it stay in your list.',
+    yes: 'Delete', no: 'Keep', images: [`/api/sheets/${s.id}/preview.png?v=${s.revision}`],
+  })
+  if (!yes) return false
+  edits++
+  state.sheets = state.sheets.filter((q) => q.id !== s.id)
+  await attempt(() => api.removeSheet(s.id))
   return true
 }
 

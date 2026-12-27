@@ -219,6 +219,12 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
     def preview(pid: str):
         return Response(ready(pid).shown()[0], media_type="image/png", headers=keep)
 
+    @app.get("/api/pictures/{pid}/sticker.png")
+    def sticker(pid: str, size: float = Query(ge=0.5, le=MAX_IN)):
+        """The finished sticker at one size, to put on a sheet: the outline keeps its millimetres."""
+        p = ready(pid)
+        return Response(made(lambda: png_bytes(drawn(p, size, min(200, 1000 / size))[0])), media_type="image/png", headers=keep)
+
     @app.get("/api/pictures/{pid}/{layer}.png")
     def layer(pid: str, layer: Literal["source", "base", "smart"]):
         return FileResponse(ready(pid).file(f"editor_{layer}.png"), headers=keep)
@@ -296,12 +302,6 @@ def create_app(root: Path, engine: Engine | None = None, page: Path | None = Non
         s = sheet(sid)
         made(lambda: sheets.arrange(s, body.mode, body.size_in))
         return sheets.full(s)
-
-    @app.get("/api/pictures/{pid}/sticker.png")
-    def sticker(pid: str, size: float = Query(ge=0.5, le=MAX_IN)):
-        """The finished sticker at one size, to put on a sheet: the outline keeps its millimetres."""
-        p = ready(pid)
-        return Response(made(lambda: png_bytes(drawn(p, size, min(200, 1000 / size))[0])), media_type="image/png", headers=keep)
 
     def filled(s: dict) -> list[int]:
         pages = sorted({i["page"] for i in sheets.live(s)})
