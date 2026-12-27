@@ -78,7 +78,7 @@ export class BrowserFiles implements Files {
     } catch (e) {
       this.folders.delete(folder)
       if ((e as Error).name === 'QuotaExceededError') throw new Refused(FULL, { cause: e })
-      throw e
+      throw new Refused(`This browser did not let me keep a file (${(e as Error).message}). Private windows often do not allow it.`, { cause: e })
     }
   }
 

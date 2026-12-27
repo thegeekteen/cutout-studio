@@ -6,7 +6,15 @@ The method below already works: it turned 37 character JPGs into PNGs by hand wi
 
 ## Status
 
-- **Stages 1 and 2 are built** (2026-12-27); start with `README.md`. This file is kept for the background: what was tried, what failed on the GPU, and stage 3. `reference/` holds the scripts from the first run, as they were.
+- **Since 2026-12-28 the app is a page without a backend** (WebGPU, or the processor), served by a small static image; start with `README.md`. The Python version is still here as `old.*` and `backend/`, until the owner says it can go. What was learned on the way:
+  - The enlarger used before (`RealESRGAN_x4plus`) is about 8 times slower with WebGPU than with ROCm, in the browser as well as in a container. The small `realesr-general-x4v3` takes about a second and comes very close on drawings. Photos of people were not compared yet.
+  - BiRefNet runs on WebGPU only after `deform_conv2d` is rewritten with GridSample, and fits on the processor in a browser (4 GB) only because the end of the model adds its layers up before enlarging them. Both are in `tools/models/export.py`, with a check that the answers stay the same.
+  - In a WSL container, WebGPU needs Mesa's experimental `dzn` driver and a layer that claims `fullDrawIndexUint32`. It worked, but the browser is simpler and faster.
+  - Not tested: other graphics cards than the Radeon 8060S, and real phones.
+  - Next: Electron, then Capacitor for Android, around the same page.
+- Test with 1 to 3 pictures, not with all 37: the owner finds that too slow.
+
+- **Stages 1 and 2 were built** in Python (2026-12-27). The rest of this file is kept for the background: what was tried, what failed on the GPU, and stage 3. `reference/` holds the scripts from the first run, as they were.
 - The owner approved **stages 1 and 2** below.
 - This is a separate project. Do not touch `../laundry-system`, whose Docker stacks may be running.
 

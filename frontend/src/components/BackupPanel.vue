@@ -20,7 +20,7 @@ function picked(e: Event) {
     <p>
       Your projects are kept in this browser, on this device only.
       <template v-if="state.projects?.length">Save a backup now and then: they are gone when you clear the data of this site.</template>
-      <template v-if="room"> In use: {{ size(room.used) }}, models included.</template>
+      <template v-if="room && room.used > 1e7"> In use: {{ size(room.used) }}, models included.</template>
     </p>
     <div class="row">
       <button v-if="state.projects?.length" type="button" class="btn" :disabled="!!making" @click="get(api.saveBackup)">Save a backup</button>

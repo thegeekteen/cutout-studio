@@ -523,7 +523,7 @@ test('deleting a project while the queue runs', async () => {
 test('moving', async () => {
   const ids = await three()
   const two = await project('Dogs')
-  await add('a.png', undefined, 'sticker', two)
+  await done('a.png', undefined, 'sticker', two)
   const s = await core.newSheet(here, ids, 'letter')
   const was = (await core.listSheets(here))[0]!.revision
   expect((await core.move([ids[0], 'unknown'], two)).stickers).toBe(2)

@@ -49,7 +49,7 @@ h1 { font-size: 19px; font-weight: 750; letter-spacing: -0.01em; white-space: no
 .banner { padding: 10px 20px; background: var(--yellow); color: var(--dark); font-weight: 550; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; padding: 20px; align-items: start; }
 .grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 22px 16px; }
-aside { position: sticky; top: 84px; display: grid; gap: 12px; justify-items: start; max-height: calc(100vh - 100px); overflow: auto; }
+aside { position: sticky; top: 84px; display: grid; gap: 12px; justify-items: start; max-height: calc(100vh - 172px); overflow: auto; } /* stays above the bar for ticked pictures */
 aside details, .none { width: 100%; background: var(--panel); border-radius: 12px; padding: 16px; }
 .none { display: grid; gap: 8px; justify-items: start; }
 .none .btn { margin-top: 4px; }

@@ -1,20 +1,39 @@
 # Cutout Studio
 
-Drop in pictures, get back large transparent PNGs with a sticker outline, ready for Cricut Print Then Cut. It also makes ordinary photos sharper and larger, or takes their background away. It runs on this PC only; no picture leaves it.
+Drop in pictures, get back large transparent PNGs with a sticker outline, ready for Cricut Print Then Cut. It also makes ordinary photos sharper and larger, or takes their background away.
+
+It is a web page without a server behind it: your browser does all the work, on your own graphics card. No picture leaves your device.
 
 ## Start
+
+You need Docker and a current Chrome, Edge, Firefox or Safari.
 
 ```
 ./start.sh
 ```
 
-Then open http://localhost:8700. The first start downloads and builds a lot (over 10 GB with the graphics card, plus 1 GB of models). Later starts take seconds.
+Then open http://localhost:8701. The first start builds everything, which takes some minutes and about 600 MB for the result. `./start.sh stop` stops it. It needs no graphics card setup: Docker only hands out files.
 
-- `./start.sh stop` stops it. Pictures and edits stay in `data/`.
-- `./start.sh cpu` leaves the graphics card alone. It is slower: one to two minutes per picture instead of about 6 seconds (4 when there are many).
-- `CUTOUT_PORT=9000 ./start.sh` uses another port.
+**On a web host:** `docker build --target site -o site .` writes the same files to the folder `site/`. Any host for static files will do, if it uses https. No file is larger than 25 MB. Let the host send the headers in `site/_headers`; without them it still works, but without a graphics card it is several times slower.
 
-You need Docker, nothing else. The graphics card part is made for AMD cards in WSL2. Without one it uses the processor.
+## Speed
+
+The first project fetches the models, about 480 MB, once. After that, per sticker:
+
+| | Time |
+|---|---|
+| With a graphics card (WebGPU; measured on a Radeon 8060S) | 2 to 3 s for the models, plus about 3 s to clean up the edges |
+| Processor, several cores | about half a minute |
+| Processor, one core | 2 minutes or more |
+
+**Speed and quality**, in the panel on the right, has two choices:
+
+- **Enlarging:** "Fast" is the default. "Best quality" uses a larger model that takes about ten times as long and needs a graphics card. Fast comes very close for drawings; compare them yourself for photos of people.
+- **Removing the background:** "Precise" is the default on computers. "Light" is the default on phones: a fifth of the download and half the memory, but it makes more mistakes.
+
+A choice counts for new pictures. Tick finished ones and press "Do again" to use it for those too. If the graphics card fails, the processor takes over by itself.
+
+Keep the page open while pictures are being made. When you close it, it goes on the next time.
 
 ## Projects
 
@@ -51,22 +70,26 @@ The other tab of a project, with its own list. For each photo, or for several ti
 - **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are.
 - **Background:** keep it, remove it, or put a colour there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. Fix the cutout with the same brush.
 
-Open a photo and drag the yellow line to compare before and after; scroll to look closer. "Make a sticker of this" puts a copy in the other tab. See-through photos download as PNG, others as JPG. A small photo takes a few seconds, one of 11 megapixels about 50. Without a graphics card a large photo takes many minutes.
+Open a photo and drag the yellow line to compare before and after; scroll to look closer. "Make a sticker of this" puts a copy in the other tab. See-through photos download as PNG, others as JPG. Large photos take longest, especially without a graphics card.
 
 ## Where things are kept
 
-Everything is in the `data/` folder, saved as you work. It survives closing the browser, stopping the app and restarting the PC. Copy the folder to make a backup.
+In the storage of your browser, on this device only, saved as you work. It survives closing the browser and restarting the device. It is gone when you clear the data of this site, and private windows may not keep it at all. So:
 
-- `data/projects/`: one small file per project: its name and its settings for new pictures. Pictures and sheets note which project they belong to, so their folders do not move.
-- `data/pictures/`: one folder per picture or photo with the original, the cutout, its settings and brush strokes. Removing a picture deletes its folder.
-- `data/sheets/`: one small file per sheet: which sticker sits where. A sheet uses the live stickers, so fixing a cutout also fixes it on every sheet, and removing a picture takes it off.
-- `data/defaults.json` and `defaults_photo.json`: the settings a new project starts with. `data/models/`: the two models.
+- **Save a backup** (on the page with all projects) makes one zip of everything.
+- **Open a backup** puts it back, here or in another browser. It never replaces what is there.
+- **Open an old data folder** takes over the `data/` folder of the first version of this app.
 
-Only small preferences (inches or cm, SVG on or off) are in the browser.
+The storage belongs to the address: `localhost:8701` and another port or website are separate. Only one tab at a time can be open; another one offers to take over.
 
 ## For developers
 
-- `backend/app/imaging.py`: cutout, brush, outline, sizes. `worker.py`: the two models, in their own process; `birefnet.py`: the background model for the graphics card (the processor uses the ONNX file, which is faster there). `engine.py`: keeps that process alive and falls back to the CPU. `studio.py`: pictures and queue. `sheet.py`: saved sheets, arranging and drawing them. `project.py`: projects, and what happens to a whole one. `main.py`: the API, described in `API.md`.
-- `frontend/`: Vue 3 and TypeScript. `src/route.ts` is what is open, kept in the address. `src/store.ts` holds only the pictures of the open project. `src/paint.ts` is the browser's copy of the server's brush.
-- `./test.sh` runs the tests.
-- `reference/` and `HANDOFF.md`: the scripts and notes this grew from.
+- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
+- `frontend/src/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
+- `frontend/src/` is Vue 3 and TypeScript. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
+- `tools/models/export.py` turns the published weights into what WebGPU can run. `Dockerfile` calls it.
+- `./test.sh` runs the tests. `tools/golden.py` made the reference pictures for them with the Python version.
+- `frontend/bench/` is a speed test for other devices: `npx vite build --mode bench`.
+- `http://localhost:8701/?processor` leaves the graphics card alone.
+
+**The first version** (Python, for AMD cards in WSL) is still here: `./old.start.sh`, on port 8700, with `backend/`, `old.*` and `data/`. `HANDOFF.md` and `reference/` tell how it came about.
