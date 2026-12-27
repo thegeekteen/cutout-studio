@@ -6,7 +6,7 @@ The method below already works: it turned 37 character JPGs into PNGs by hand wi
 
 ## Status
 
-- Nothing of the app is built. This folder holds this file, `API.md` (a draft API, change it freely) and `reference/` (the scripts and Dockerfiles from the working run, as they were).
+- **Stages 1 and 2 are built** (2026-12-27); start with `README.md`. This file is kept for the background: what was tried, what failed on the GPU, and stage 3. `reference/` holds the scripts from the first run, as they were.
 - The owner approved **stages 1 and 2** below.
 - This is a separate project. Do not touch `../laundry-system`, whose Docker stacks may be running.
 
