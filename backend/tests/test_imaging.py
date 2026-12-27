@@ -4,7 +4,7 @@ from PIL import Image
 
 from app import imaging as im
 
-BASE = {"outline": True, "outline_mm": 5.0, "color": "#ffffff", "fill_holes": True, "size_in": 4.0, "paper": "letter"}
+BASE = {"outline": True, "outline_mm": 5.0, "color": "#ffffff", "smooth": 0, "fill_holes": True, "size_in": 4.0, "paper": "letter"}
 
 
 def art(draw, w=600, h=900):
@@ -125,6 +125,60 @@ def test_brush():
     got = run({"mode": "restore", "smart": True, "box": [45, 190, 155, 215]})
     assert got[405, 200] == 255 and got[385, 200] == 0
     assert (run({"mode": "erase", "points": [[-50, -50]], "radius": 5}) == base[..., 3]).all()
+
+
+def test_things_not_touching_the_subject_are_not_called_missing():
+    rgb, a = scene()
+    rgb[300:360, 650:720] = (20, 60, 160)   # something on the wall
+    assert len(im.missing_parts(a, im.by_colour(rgb, a))) == 1
+
+
+def test_erase_inside_a_drawn_area():
+    rgb, a = scene()
+    base = im.with_clean_colours(rgb, a)
+    got = im.apply_strokes(rgb, base, a, [{"mode": "erase", "area": True, "points": [[140, 90], [260, 90], [260, 200], [140, 200]]}], 2.0)[..., 3]
+    assert got[300, 400] == 0 and got[500, 400] == 255
+
+
+def hairy(a):
+    a[200:, 100:500] = (90, 60, 40, 255)
+    for x in (200, 400):
+        a[165:200, x:x + 3] = (0, 0, 0, 255)  # stray hairs
+
+
+@pytest.mark.parametrize("size_in", [None, 4.0])
+def test_smoothing_calms_the_outline_but_keeps_the_size(size_in):
+    pic = art(hairy).crop((100, 165, 500, 900))
+    rough = {}
+    for smooth in (0, 80):
+        s = BASE | {"smooth": smooth, "size_in": size_in}
+        f = im.finish(pic, list(pic.size), s)
+        out, n = im.render(pic, f.drawn, s, 300 * f.zoom)
+        assert n == 1 and im.fits(*f.size, "letter")
+        assert out.size == pytest.approx((f.size[0] * 300, f.size[1] * 300), abs=5)
+        if size_in:
+            assert max(out.size) == pytest.approx(1200, abs=4)
+        al = np.asarray(out.getchannel("A")) > 127
+        top = al.argmax(0)[out.width // 5: -out.width // 5]
+        rough[smooth] = np.abs(np.diff(top.astype(int))).sum()  # up and down along the top edge
+        dark = (np.asarray(out)[..., :3].max(2) < 100) & al
+        assert dark[: out.height // 8].any()                  # the hair itself is still there
+    assert rough[0] > 40 and rough[80] < rough[0] * 0.8
+
+
+def test_cut_line_follows_the_edge_in_real_inches():
+    import re
+
+    s = BASE | {"fill_holes": False, "outline_mm": 2.0}
+    pic = art(ring, 600, 600).crop((100, 100, 500, 500))
+    out, _ = im.render(pic, im.finished_size(400, 400, s), s, 300)
+    svg = im.cut_line(np.asarray(out.getchannel("A")), 300)
+    assert 'width="4.0000in"' in svg
+    lines = re.search(r' d="([^"]+)"', svg)[1].strip("Z").split("Z")
+    assert len(lines) == 2                                    # around it, and around the gap
+    xy = np.array([[float(v) for v in p.split()] for line in lines for p in line[1:].split("L")])
+    assert xy.min() == pytest.approx(0, abs=1.5) and xy.max() == pytest.approx(1200, abs=1.5)
+    assert len(xy) < 400
 
 
 def test_specks_go():

@@ -22,7 +22,7 @@ class Upscaler:
         self.torch, self.device = torch, device
         self.net = ModelLoader(device="cpu").load_from_file(f"{MODELS}/RealESRGAN_x4plus.pth").model.eval().to(device)
 
-    def run(self, rgb: np.ndarray, progress) -> np.ndarray:
+    def run(self, rgb: np.ndarray, progress, src: str) -> np.ndarray:
         torch, side = self.torch, TILE + 2 * PAD
         h, w = rgb.shape[:2]
         # every tile has the same shape: the GPU compiles its kernels once
@@ -42,6 +42,8 @@ class Upscaler:
                 piece = r[:, a:a + th, b:b + tw].clamp(0, 1).permute(1, 2, 0).numpy()
                 out[y * 4:y * 4 + th, c * 4:c * 4 + tw] = (piece * 255).round().astype(np.uint8)
                 progress((i + 1) / len(spots))
+                if not os.path.exists(src):
+                    raise RuntimeError("cancelled")  # the picture was removed: stop at once
         return out
 
 
@@ -85,7 +87,7 @@ def main():
             im = Image.open(job["src"]).convert("RGB")
             if job["op"] == "upscale":
                 upscaler = upscaler or Upscaler(device)
-                big = Image.fromarray(upscaler.run(np.asarray(im), lambda p: say(progress=p)))
+                big = Image.fromarray(upscaler.run(np.asarray(im), lambda p: say(progress=p), job["src"]))
                 big.resize(job["size"], Image.LANCZOS).save(job["dst"], compress_level=1)
             else:
                 segmenter = segmenter or Segmenter()

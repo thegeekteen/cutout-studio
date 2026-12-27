@@ -73,7 +73,7 @@ class Engine:
 
     # ---------- running a job ----------
 
-    def run(self, op: str, src: Path, dst: Path, progress=lambda p: None, **more):
+    def run(self, op: str, src: Path, dst: Path, progress=lambda p: None, cancelled=lambda: False, **more):
         """One model step. If the GPU breaks, the same step is done again on the CPU."""
         with self._lock:
             if self._idle:
@@ -84,6 +84,8 @@ class Engine:
                 if op == "upscale" and self.device == "gpu":
                     self._gpu_failures = 0
             except WorkerFailed as e:
+                if cancelled():
+                    raise
                 if self.device != "gpu" and not isinstance(e, WorkerDied):
                     raise
                 log.warning("%s failed on the %s (%s), trying on the CPU", op, self.device, e)

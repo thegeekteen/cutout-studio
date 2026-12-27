@@ -1,4 +1,5 @@
 import io
+import threading
 import time
 import zipfile
 
@@ -18,12 +19,17 @@ class FakeEngine:
 
     def __init__(self):
         self.jobs = []
+        self.gate = threading.Event()
+        self.gate.set()
 
     def fetch_models(self): ...
     def stop(self): ...
 
-    def run(self, op, src, dst, progress=None, size=None):
+    def run(self, op, src, dst, progress=None, cancelled=None, size=None):
         self.jobs.append(op)
+        self.gate.wait(20)
+        if cancelled():
+            raise RuntimeError("cancelled")
         if self.fail:
             raise RuntimeError("boom")
         im = Image.open(src).convert("RGB")
@@ -91,12 +97,12 @@ def test_from_picture_to_download(web):
     im = opened(r)
     assert 'filename="Mickey.png"' in r.headers["content-disposition"]
     assert im.mode == "RGBA" and round(im.info["dpi"][0]) == 300
-    assert im.size == pytest.approx((p["width_in"] * 300, p["height_in"] * 300), abs=1)
+    assert im.size == pytest.approx((p["width_in"] * 300, p["height_in"] * 300), abs=3)
 
     r = web.patch(f"/api/pictures/{p['id']}", json={"settings": {"size_in": 3}})
-    assert r.json()["height_in"] == 3 and r.json()["revision"] > p["revision"]
-    assert max(opened(web.get(f"/api/pictures/{p['id']}/download")).size) == 900
-    assert max(opened(web.get(f"/api/pictures/{p['id']}/preview.png")).size) == 1000
+    assert r.json()["height_in"] == pytest.approx(3, abs=0.01) and r.json()["revision"] > p["revision"]
+    assert max(opened(web.get(f"/api/pictures/{p['id']}/download")).size) == pytest.approx(900, abs=3)
+    assert max(opened(web.get(f"/api/pictures/{p['id']}/preview.png")).size) == pytest.approx(1000, abs=3)
 
 
 def test_brush_survives_a_restart_and_can_be_undone(web, tmp_path, engine):
@@ -137,7 +143,7 @@ def test_settings_for_all_and_zip(web):
     z = zipfile.ZipFile(io.BytesIO(r.content))
     assert z.testzip() is None
     assert sorted(z.namelist()) == ["hero (2).png", "hero.png", "Ünï.png"]
-    assert max(Image.open(z.open("hero.png")).size) == 600
+    assert max(Image.open(z.open("hero.png")).size) == pytest.approx(600, abs=3)
     new = add(web, ("later.jpg", picture()))["pictures"][0]
     assert new["settings"] == s
 
@@ -192,3 +198,77 @@ def test_other_websites_are_refused(web):
     assert web.get("/api/pictures", headers={"host": "evil.example"}).status_code == 403
     assert web.delete("/api/pictures", headers={"origin": "https://evil.example"}).status_code == 403
     assert web.get("/api/pictures", headers={"origin": "http://localhost:8700"}).status_code == 200
+
+
+def test_remove_many_and_cancel(web, engine, tmp_path):
+    engine.gate.clear()                       # the first picture hangs in the model
+    ids = [p["id"] for p in add(web, *[(f"{i}.jpg", picture()) for i in range(5)])["pictures"]]
+    wait(web, ids[0], "processing")
+    t = time.time()
+    assert web.post("/api/pictures/remove", json={"ids": ids[:3] + ["unknown"]}).status_code == 204
+    assert time.time() - t < 0.5              # does not wait for the step that is running
+    assert [p["id"] for p in web.get("/api/pictures").json()["pictures"]] == ids[3:]
+    engine.gate.set()
+    wait(web, ids[3])
+    wait(web, ids[4])
+    for _ in range(50):
+        left = {f.name for f in (tmp_path / "pictures").iterdir()}
+        if left == set(ids[3:]):
+            break
+        time.sleep(0.1)
+    assert left == set(ids[3:])               # nothing stays behind on the disk
+
+
+def solid_parts(im, dpi=300):
+    import cv2
+    a = (np.asarray(im.getchannel("A")) > 127).astype(np.uint8)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(a, connectivity=8)
+    return n - 1, lab
+
+
+@pytest.mark.parametrize("body", [
+    {"mode": "size", "size_in": 2.5, "gap_mm": 3}, {"mode": "size", "size_in": 4, "gap_mm": 0},
+    {"mode": "fit", "gap_mm": 5}, {"mode": "own", "gap_mm": 2, "paper": "a4", "corners": False},
+])
+def test_sheets_never_overlap(web, body):
+    import cv2
+    ids = [p["id"] for p in add(web, ("a.jpg", picture()), ("b.jpg", picture(size=(400, 300))), ("c.jpg", picture()))["pictures"]]
+    for i in ids:
+        wait(web, i)
+    web.patch("/api/settings", json={"size_in": 3})
+    got = web.put("/api/sheet", json={"items": [{"id": i, "copies": 4} for i in ids], **body}).json()
+    assert got["too_big"] == [] and sum(p["count"] for p in got["pages"]) == 12
+    if body["mode"] == "fit":
+        assert len(got["pages"]) == 1 and got["size_in"] > 1.5
+    limit = (7.2, 10.62) if body.get("paper") == "a4" else (7.44, 9.94)
+    for n, page in enumerate(got["pages"], 1):
+        im = opened(web.get(f"/api/sheet/{got['version']}/{n}/download"))
+        assert im.width / 300 <= limit[0] and im.height / 300 <= limit[1]
+        count, lab = solid_parts(im)
+        assert count == page["count"]         # every sticker is an island of its own
+        for k in range(1, count + 1):         # and the gap around it is really there
+            me = (lab == k).astype(np.uint8)
+            away = cv2.distanceTransform(1 - me, cv2.DIST_L2, 5)
+            others = away[(lab > 0) & (lab != k)]
+            assert not len(others) or others.min() >= body["gap_mm"] / 25.4 * 300 - 2
+    svg = web.get(f"/api/sheet/{got['version']}/1/cut.svg").text
+    assert svg.count("M") == got["pages"][0]["count"]
+    z = zipfile.ZipFile(io.BytesIO(web.get(f"/api/sheet/{got['version']}/all.zip?svg=true").content))
+    assert len(z.namelist()) == 2 * len(got["pages"])
+    assert web.get(f"/api/sheet/{got['version'] - 1}/1/preview.png").status_code == 409
+
+
+def test_sheet_says_what_does_not_fit(web):
+    p = wait(web, add(web, ("a.jpg", picture()))["pictures"][0]["id"])
+    got = web.put("/api/sheet", json={"items": [{"id": p["id"], "copies": 2}], "mode": "size", "size_in": 20}).json()
+    assert got["pages"] == [] and got["too_big"] == ["a"]
+
+
+def test_cut_lines_and_chosen_downloads(web):
+    ids = [p["id"] for p in add(web, ("a.jpg", picture()), ("b.jpg", picture()))["pictures"]]
+    for i in ids:
+        wait(web, i)
+    r = web.get(f"/api/pictures/{ids[0]}/cut.svg")
+    assert r.headers["content-type"].startswith("image/svg") and 'filename="a.svg"' in r.headers["content-disposition"]
+    z = zipfile.ZipFile(io.BytesIO(web.get(f"/api/download.zip?svg=true&ids={ids[1]}").content))
+    assert sorted(z.namelist()) == ["b.png", "b.svg"]

@@ -26,7 +26,8 @@ EDITOR = 1500        # long side of the pictures the brush works on
 PREVIEW = 1000
 KINDS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
 DEFAULTS = {
-    "outline": True, "outline_mm": 5.0, "color": "#ffffff", "fill_holes": True, "size_in": None, "paper": "letter",
+    "outline": True, "outline_mm": 5.0, "color": "#ffffff", "smooth": 50, "fill_holes": True,
+    "size_in": None, "paper": "letter",
 }
 
 
@@ -63,7 +64,7 @@ class Picture:
         self.progress = 0.0
         self.deleted = False
         self.lock = threading.RLock()
-        self._shown: tuple | None = None  # (revision, png, pieces)
+        self._shown: tuple | None = None  # (revision, png, pieces, finish)
 
     def save(self):
         with self.lock:
@@ -73,45 +74,50 @@ class Picture:
     def file(self, name: str) -> Path:
         return self.folder / name
 
-    @property
-    def size(self) -> tuple[float, float] | None:
-        c = self.facts.get("content")
-        return im.finished_size(c[0], c[1], self.settings) if c else None
-
-    def shown(self) -> tuple[bytes, int]:
-        """The preview and the number of pieces, remembered until something changes."""
+    def shown(self) -> tuple[bytes, int, im.Finish | None]:
+        """The preview, the number of pieces and the size, remembered until something changes."""
         with self.lock:
             if self._shown is None or self._shown[0] != self.revision:
-                size = self.size
-                if size is None:
-                    png, n = _png(Image.new("RGBA", (8, 8))), 0
+                if not self.facts.get("content"):
+                    png, n, f = png_bytes(Image.new("RGBA", (8, 8))), 0, None
                 else:
                     with Image.open(self.file("art_small.png")) as art:
-                        out, n = im.render(art, size, self.settings, PREVIEW / max(size))
-                    png = _png(out)
-                self._shown = (self.revision, png, n)
-            return self._shown[1], self._shown[2]
+                        f = im.finish(art, self.facts["content"], self.settings)
+                        out, n = im.render(art, f.drawn, self.settings, PREVIEW / max(f.size) * f.zoom)
+                    png = png_bytes(out)
+                self._shown = (self.revision, png, n, f)
+            return self._shown[1:]
 
-    def finished(self) -> bytes:
+    def drawing(self, settings: dict | None = None, dpi: float = im.DPI) -> Image.Image:
+        """The finished sticker, full quality, optionally with other settings than its own."""
         with self.lock:
-            size, settings = self.size, dict(self.settings)
-            if size is None:
+            settings = dict(settings or self.settings)
+            if self.deleted or not self.facts.get("content"):
                 raise Refused("There is nothing left of this picture. Undo some erasing first.")
+            with Image.open(self.file("art_small.png")) as small:
+                f = im.finish(small, self.facts["content"], settings)
             art = Image.open(self.file("art.png"))
             art.load()
-        out, _ = im.render(art, size, settings, im.DPI)
-        return _png(out, level=4, dpi=(im.DPI, im.DPI))
+        return im.render(art, f.drawn, settings, dpi * f.zoom)[0]
+
+    def files(self, svg: bool = False, png: bool = True) -> list[tuple[str, bytes]]:
+        out = self.drawing()
+        made = [(f"{self.name}.png", png_bytes(out, level=4, dpi=(im.DPI, im.DPI)))] if png else []
+        if svg:
+            made.append((f"{self.name}.svg", im.cut_line(np.asarray(out.getchannel("A")), im.DPI).encode()))
+        return made
 
     def public(self) -> dict:
         ready = self.status == "ready"
-        size = self.size if ready else None
+        _, pieces, finish = self.shown() if ready else (None, None, None)
+        size = finish.size if finish else None
         return {
             "id": self.id, "name": self.name, "status": self.status, "step": self.step,
             "progress": round(self.progress, 3), "error": self.error, "settings": self.settings,
             "revision": self.revision,
             "width_in": round(size[0], 3) if size else None,
             "height_in": round(size[1], 3) if size else None,
-            "pieces": self.shown()[1] if ready else None,
+            "pieces": pieces,
             "fits_page": im.fits(*size, self.settings["paper"]) if size else None,
             "editor_width": self.facts.get("editor", [None])[0] if ready else None,
             "editor_height": self.facts.get("editor", [None, None])[1] if ready else None,
@@ -121,7 +127,7 @@ class Picture:
         }
 
 
-def _png(i: Image.Image, level=1, **more) -> bytes:
+def png_bytes(i: Image.Image, level=1, **more) -> bytes:
     b = BytesIO()
     i.save(b, "PNG", compress_level=level, **more)
     return b.getvalue()
@@ -152,7 +158,10 @@ class Studio:
             try:
                 p = Picture(f, **json.loads((f / "picture.json").read_text()))
             except (OSError, ValueError, KeyError):
-                log.warning("skipping unreadable folder %s", f)
+                if re.fullmatch("[0-9a-f]{12}", f.name) and not (f / "picture.json").exists():
+                    shutil.rmtree(f, ignore_errors=True)  # removed just before the app stopped
+                else:
+                    log.warning("skipping unreadable folder %s", f)
                 continue
             if p.status == "processing":  # the app was stopped halfway
                 p.status = "queued"
@@ -220,10 +229,19 @@ class Studio:
             free, n = f"{name} ({n})", n + 1
         return free
 
-    def remove(self, p: Picture):
+    def remove(self, pictures: list[Picture]):
+        """Gone at once for the user; a running step notices by itself, the disk is cleaned after."""
         with self.wake:
-            self.pictures.pop(p.id, None)
-        p.deleted = True
+            for p in pictures:
+                self.pictures.pop(p.id, None)
+                p.deleted = True
+        for p in pictures:
+            p.file("picture.json").unlink(missing_ok=True)
+            self.pool.submit(self._clean, p)
+
+    @staticmethod
+    def _clean(p: Picture):
+        p.file("input.png").unlink(missing_ok=True)  # this is what stops the model
         with p.lock:
             shutil.rmtree(p.folder, ignore_errors=True)
 
@@ -281,6 +299,8 @@ class Studio:
                 self._process(p)
                 p.status = "ready"
             except Exception as e:  # noqa: BLE001 - one bad picture must not stop the rest
+                if p.deleted:
+                    shutil.rmtree(p.folder, ignore_errors=True)
                 if self.closing or p.deleted:
                     continue
                 log.exception("%s failed", p.name)
@@ -308,14 +328,14 @@ class Studio:
             with Image.open(p.file("input.png")) as i:
                 i.resize(size, Image.LANCZOS).save(p.file("big.png"), compress_level=1)
         else:
-            self.engine.run("upscale", p.file("input.png"), p.file("big.png"), report, size=size)
+            self.engine.run("upscale", p.file("input.png"), p.file("big.png"), report, lambda: p.deleted, size=size)
 
         at("removing_background", 0.5, 0.85)
         if p.facts["own_alpha"]:
             with Image.open(p.file("input_alpha.png")) as i:
                 i.resize(size, Image.BICUBIC).save(p.file("mask.png"), compress_level=1)
         else:
-            self.engine.run("mask", p.file("big.png"), p.file("mask.png"))
+            self.engine.run("mask", p.file("big.png"), p.file("mask.png"), cancelled=lambda: p.deleted)
 
         at("cleaning_edges", 0.85, 1)
         rgb = np.asarray(Image.open(p.file("big.png")).convert("RGB"))
