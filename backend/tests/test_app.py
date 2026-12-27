@@ -1,0 +1,193 @@
+import io
+import time
+import zipfile
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app import studio as st
+from app.main import create_app
+
+
+class FakeEngine:
+    """Stands in for the two models: enlarges plainly, and calls everything red the subject."""
+    device, ready, message = "cpu", True, None
+    fail = False
+
+    def __init__(self):
+        self.jobs = []
+
+    def fetch_models(self): ...
+    def stop(self): ...
+
+    def run(self, op, src, dst, progress=None, size=None):
+        self.jobs.append(op)
+        if self.fail:
+            raise RuntimeError("boom")
+        im = Image.open(src).convert("RGB")
+        if op == "upscale":
+            im.resize(size).save(dst)
+        else:
+            a = np.asarray(im).astype(int)
+            Image.fromarray(((a[..., 0] - a[..., 1] > 80) * 255).astype(np.uint8)).save(dst)
+
+
+def picture(kind="JPEG", mode="RGB", size=(300, 400)):
+    im = Image.new("RGB", size, "white")
+    im.paste((200, 20, 20), (80, 80, 220, 320))
+    im.paste((10, 10, 10), (20, 200, 80, 206))  # a tail the "model" misses
+    b = io.BytesIO()
+    im.convert(mode).save(b, kind)
+    return b.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def small(monkeypatch):
+    monkeypatch.setattr(st, "MASTER", 800)
+    monkeypatch.setattr(st, "BIG_ENOUGH", 700)
+
+
+@pytest.fixture
+def engine():
+    return FakeEngine()
+
+
+@pytest.fixture
+def web(tmp_path, engine):
+    with TestClient(create_app(tmp_path, engine), base_url="http://localhost:8700") as c:
+        yield c
+
+
+def add(web, *files):
+    r = web.post("/api/pictures", files=[("files", f) for f in files])
+    assert r.status_code == 200
+    return r.json()
+
+
+def wait(web, pid, status="ready"):
+    for _ in range(400):
+        p = web.get(f"/api/pictures/{pid}").json()
+        if p["status"] == status:
+            return p
+        time.sleep(0.05)
+    raise AssertionError(p)
+
+
+def opened(r):
+    assert r.status_code == 200, r.text
+    return Image.open(io.BytesIO(r.content))
+
+
+def test_from_picture_to_download(web):
+    got = add(web, ("Mickey.jpg", picture()), ("notes.jpg", b"hello"), ("x.gif", picture("GIF")))
+    assert [r["name"] for r in got["rejected"]] == ["notes.jpg", "x.gif"]
+    p = wait(web, got["pictures"][0]["id"])
+    assert (p["name"], p["pieces"], p["fits_page"], p["error"]) == ("Mickey", 1, True, None)
+    assert len(p["missing"]) == 1
+
+    r = web.get(f"/api/pictures/{p['id']}/download")
+    im = opened(r)
+    assert 'filename="Mickey.png"' in r.headers["content-disposition"]
+    assert im.mode == "RGBA" and round(im.info["dpi"][0]) == 300
+    assert im.size == pytest.approx((p["width_in"] * 300, p["height_in"] * 300), abs=1)
+
+    r = web.patch(f"/api/pictures/{p['id']}", json={"settings": {"size_in": 3}})
+    assert r.json()["height_in"] == 3 and r.json()["revision"] > p["revision"]
+    assert max(opened(web.get(f"/api/pictures/{p['id']}/download")).size) == 900
+    assert max(opened(web.get(f"/api/pictures/{p['id']}/preview.png")).size) == 1000
+
+
+def test_brush_survives_a_restart_and_can_be_undone(web, tmp_path, engine):
+    p = wait(web, add(web, ("a.png", picture("PNG")))["pictures"][0]["id"])
+    url = f"/api/pictures/{p['id']}"
+    before = p["width_in"] / p["height_in"]
+    box = {"mode": "restore", "smart": True, "box": p["missing"][0]}
+    after = web.put(f"{url}/strokes", json={"strokes": [box]}).json()
+    assert after["width_in"] / after["height_in"] > before * 1.1 and after["strokes_count"] == 1
+    with TestClient(create_app(tmp_path, engine), base_url="http://localhost:8700") as again:
+        assert again.get(url).json()["width_in"] == after["width_in"]
+        assert len(again.get(f"{url}/strokes").json()["strokes"]) == 1
+    undone = web.put(f"{url}/strokes", json={"strokes": []}).json()
+    assert undone["width_in"] == p["width_in"]
+
+
+def test_erasing_everything_is_not_a_crash(web):
+    p = wait(web, add(web, ("a.png", picture("PNG")))["pictures"][0]["id"])
+    url = f"/api/pictures/{p['id']}"
+    r = web.put(f"{url}/strokes", json={"strokes": [{"mode": "erase", "box": [0, 0, 5000, 5000]}]})
+    assert r.status_code == 200 and r.json()["width_in"] is None and r.json()["pieces"] == 0
+    assert web.get(f"{url}/preview.png").status_code == 200
+    assert web.get(f"{url}/download").status_code == 409
+
+
+def test_settings_for_all_and_zip(web):
+    ids = [p["id"] for p in add(web, ("hero.jpg", picture()), ("hero.jpg", picture()), ("Ünï.jpg", picture()))["pictures"]]
+    for i in ids:
+        wait(web, i)
+    web.patch(f"/api/pictures/{ids[1]}", json={"settings": {"outline_mm": 2}})
+    s = web.get("/api/pictures").json()["defaults"] | {"size_in": 2, "color": "#ff0000"}
+    got = web.patch("/api/settings", json={"size_in": 2, "color": "#ff0000"}).json()
+    assert [p["settings"]["outline_mm"] for p in got["pictures"]] == [5, 2, 5]  # its own thickness stays
+    assert web.patch("/api/settings", json={"color": "red"}).status_code == 422
+    assert {p["settings"]["color"] for p in got["pictures"]} == {"#ff0000"} and got["defaults"] == s
+    r = web.get("/api/download.zip")
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert z.testzip() is None
+    assert sorted(z.namelist()) == ["hero (2).png", "hero.png", "Ünï.png"]
+    assert max(Image.open(z.open("hero.png")).size) == 600
+    new = add(web, ("later.jpg", picture()))["pictures"][0]
+    assert new["settings"] == s
+
+
+def test_transparent_and_large_pictures_skip_the_models(web, engine):
+    im = Image.new("RGBA", (750, 500), (0, 0, 0, 0))
+    im.paste((0, 90, 200, 255), (100, 100, 600, 400))
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    p = wait(web, add(web, ("logo.png", b.getvalue()))["pictures"][0]["id"])
+    assert engine.jobs == [] and p["missing"] == [] and p["pieces"] == 1
+    web.patch(f"/api/pictures/{p['id']}", json={"settings": {"outline": False, "size_in": 5}})
+    out = opened(web.get(f"/api/pictures/{p['id']}/download"))
+    assert out.size == pytest.approx((1500, 900), abs=8)
+    assert out.getpixel((750, 450)) == pytest.approx((0, 90, 200, 255), abs=2)
+
+
+def test_odd_files(web):
+    got = add(web, ("cmyk.jpg", picture("JPEG", "CMYK")), ("grey.webp", picture("WEBP")), ("palette.png", picture("PNG", "P")))
+    assert got["rejected"] == []
+    assert wait(web, got["pictures"][0]["id"])["pieces"] == 1
+
+
+def test_failure_and_retry(web, engine):
+    engine.fail = True
+    p = wait(web, add(web, ("a.jpg", picture()))["pictures"][0]["id"], "failed")
+    assert "boom" in p["error"]
+    assert web.get(f"/api/pictures/{p['id']}/preview.png").status_code == 409
+    engine.fail = False
+    web.post(f"/api/pictures/{p['id']}/retry")
+    wait(web, p["id"])
+
+
+def test_rename_delete_and_bad_input(web):
+    a, b = add(web, ("a.jpg", picture()), ("b.jpg", picture()))["pictures"]
+    url = f"/api/pictures/{a['id']}"
+    assert web.patch(url, json={"name": "b"}).json()["name"] == "b (2)"
+    web.patch(url, json={"name": "../x"})
+    assert "/" not in web.get(url).json()["name"]
+    assert web.patch(url, json={"settings": {"outline_mm": 99}}).status_code == 422
+    assert web.patch(url, json={"settings": {"color": "red"}}).status_code == 422
+    assert web.patch(url, json={"settings": {"nope": 1}}).status_code == 422
+    wait(web, a["id"])
+    assert web.put(f"{url}/strokes", json={"strokes": [{"mode": "erase"}]}).status_code == 422
+    assert web.delete(url).status_code == 204
+    assert web.get(url).status_code == 404
+    assert web.delete("/api/pictures").status_code == 204
+    assert web.get("/api/pictures").json()["pictures"] == []
+
+
+def test_other_websites_are_refused(web):
+    assert web.get("/api/pictures", headers={"host": "evil.example"}).status_code == 403
+    assert web.delete("/api/pictures", headers={"origin": "https://evil.example"}).status_code == 403
+    assert web.get("/api/pictures", headers={"origin": "http://localhost:8700"}).status_code == 200
