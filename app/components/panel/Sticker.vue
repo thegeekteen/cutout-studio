@@ -37,65 +37,33 @@ function fit() {
 </script>
 
 <template>
-  <div class="settings">
-    <fieldset>
-      <legend>Size <BaseMixed v-if="mine.size_in === undefined" /></legend>
-      <div class="seg">
-        <button type="button" :aria-pressed="fits" @click="fit">Fit the page</button>
-        <button type="button" :aria-pressed="exactly" @click="exact">Exact size</button>
-      </div>
-      <div v-if="exactly" class="row">
-        <label class="grow">Longest side
-          <input
-            type="text" inputmode="decimal" :value="sizeText" :placeholder="mine.size_in === undefined ? 'Mixed' : ''" :aria-invalid="wrongSize"
-            @focus="typing = true" @blur="((typing = false), (wrongSize = false), showSize())"
-            @input="typeSize(($event.target as HTMLInputElement).value)"
-          />
-        </label>
-        <BaseUnitSwitch />
-      </div>
-      <p v-if="wrongSize" class="hint bad">Between {{ (1 * factor).toFixed(1) }} and {{ (23 * factor).toFixed(1) }} {{ unit }}.</p>
-      <div class="row">
-        <span class="grow">Paper <BaseMixed v-if="mine.paper === undefined" /></span>
-        <div class="seg small">
-          <button v-for="(label, id) in PAPER" :key="id" type="button" :aria-pressed="mine.paper === id" @click="set({ paper: id })">{{ label }}</button>
-        </div>
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Outline</legend>
-      <label class="switch">
-        <input
-          type="checkbox" :checked="mine.outline === true" :indeterminate="mine.outline === undefined"
-          @change="set({ outline: ($event.target as HTMLInputElement).checked })"
+  <div class="grid gap-6">
+    <BaseGroup label="Size" :mixed="mine.size_in === undefined">
+      <BaseChoice label="Size" :options="choices({ fit: 'Fit the page', exact: 'Exact size' })" :model-value="exactly ? 'exact' : fits ? 'fit' : undefined" @pick="(v) => (v === 'fit' ? fit() : exact())" />
+      <label v-if="exactly" class="flex items-center gap-2.5">
+        <span class="flex-1">Longest side</span>
+        <UInput
+          class="w-20" inputmode="decimal" :model-value="sizeText" :placeholder="mine.size_in === undefined ? 'Mixed' : ''" :aria-invalid="wrongSize" :color="wrongSize ? 'error' : undefined" :highlight="wrongSize"
+          @focus="typing = true" @blur="((typing = false), (wrongSize = false), showSize())" @update:model-value="(v) => typeSize(String(v))"
         />
-        <span>Add an outline <BaseMixed v-if="mine.outline === undefined" /></span>
+        <BaseUnitSwitch />
       </label>
+      <p v-if="wrongSize" class="text-[13px] text-warn" role="alert">Between {{ (1 * factor).toFixed(1) }} and {{ (23 * factor).toFixed(1) }} {{ unit }}.</p>
+      <BaseRow label="Paper" :mixed="mine.paper === undefined">
+        <BaseChoice label="Paper" small :options="choices(PAPER)" :model-value="mine.paper" @pick="(paper) => set({ paper })" />
+      </BaseRow>
+    </BaseGroup>
+
+    <BaseGroup label="Outline">
+      <BaseToggle label="Add an outline" :model-value="mine.outline" @update:model-value="(outline) => set({ outline })" />
       <template v-if="mine.outline !== false">
-        <label class="slider">
-          <span>Thickness</span><output>{{ mine.outline_mm === undefined ? 'Mixed' : `${mine.outline_mm} mm` }}</output>
-          <input
-            type="range" min="0.5" max="10" step="0.5" :value="mine.outline_mm ?? 5"
-            @input="set({ outline_mm: +($event.target as HTMLInputElement).value }, 120)"
-          />
-        </label>
-        <label class="slider">
-          <span>Smoothness</span><output>{{ mine.smooth ?? 'Mixed' }}</output>
-          <input
-            type="range" min="0" max="100" step="10" :value="mine.smooth ?? 50"
-            @input="set({ smooth: +($event.target as HTMLInputElement).value }, 120)"
-          />
-        </label>
+        <BaseAmount label="Thickness" :model-value="mine.outline_mm" :text="`${mine.outline_mm} mm`" :min="0.5" :max="10" :step="0.5" :start="5" @update:model-value="(outline_mm) => set({ outline_mm }, 120)" />
+        <BaseAmount label="Smoothness" :model-value="mine.smooth" :step="10" :start="50" @update:model-value="(smooth) => set({ smooth }, 120)" />
         <BaseColourPick :color="mine.color" @pick="(color, wait) => set({ color }, wait)" />
-        <div class="row">
-          <span class="grow">Enclosed gaps <BaseMixed v-if="mine.fill_holes === undefined" /></span>
-          <div class="seg small">
-            <button type="button" :aria-pressed="mine.fill_holes === true" @click="set({ fill_holes: true })">Fill</button>
-            <button type="button" :aria-pressed="mine.fill_holes === false" @click="set({ fill_holes: false })">Cut out</button>
-          </div>
-        </div>
+        <BaseRow label="Enclosed gaps" :mixed="mine.fill_holes === undefined">
+          <BaseChoice label="Enclosed gaps" small :options="[{ value: true, label: 'Fill' }, { value: false, label: 'Cut out' }]" :model-value="mine.fill_holes" @pick="(fill_holes) => set({ fill_holes })" />
+        </BaseRow>
       </template>
-    </fieldset>
+    </BaseGroup>
   </div>
 </template>

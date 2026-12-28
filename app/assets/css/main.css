@@ -1,0 +1,51 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss";
+@import "@nuxt/ui";
+@import "./schemes.css";
+
+/* Our own colour names, as bg-mat, text-soft, border-line and so on. The ones of Nuxt UI (bg-default, text-muted) are the same colours. */
+@theme inline {
+  --font-sans: 'Figtree Variable', system-ui, sans-serif;
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-on: var(--on);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-warn: var(--warn);
+  --color-on-warn: var(--on-warn);
+  --color-mat: var(--mat);
+  --color-mark: var(--mark);
+  --color-on-mark: var(--on-mark);
+  --color-bad-mark: var(--bad-mark);
+}
+
+@layer base {
+  html { font-size: 16px; background: var(--ground); }
+  body { font-size: 15px; line-height: 1.45; color: var(--ink); background: var(--ground); overscroll-behavior-y: none; }
+  button, summary, [role='button'] { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tabler-icon { flex: none; width: 18px; height: 18px; stroke-width: 1.9; }
+  /* pictures that are still on their way */
+  img.coming { visibility: hidden; }
+}
+@layer utilities {
+  .thin-scroll { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+}
+
+/* ---------- the stage: where a picture is worked on ---------- */
+@layer components {
+  .stage { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; background-color: var(--mat); touch-action: none; user-select: none; }
+  .stage > canvas:not(.map) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .stage.paint { cursor: none; }
+  .stage.area { cursor: crosshair; }
+  .stage.pick { cursor: pointer; }
+  .stage.hand { cursor: grab; }
+  .stage.held { cursor: grabbing; }
+}
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

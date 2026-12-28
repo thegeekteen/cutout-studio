@@ -2,9 +2,4 @@
 const { unit } = useUnits()
 </script>
 
-<template>
-  <div class="seg small" role="group" aria-label="Unit">
-    <button type="button" :aria-pressed="unit === 'in'" @click="unit = 'in'">in</button>
-    <button type="button" :aria-pressed="unit === 'cm'" @click="unit = 'cm'">cm</button>
-  </div>
-</template>
+<template><BaseChoice v-model="unit" small label="Unit" :options="choices({ in: 'in', cm: 'cm' })" /></template>

@@ -1,18 +1,19 @@
 <script setup lang="ts">
-const { addFiles, changeNew, changeSome, remove } = usePictures()
+const { addFiles, changeNew, changeSome, doAgain, remove } = usePictures()
 const { beforehand, chosen, enter, get, making, state, waiting } = useStudio()
-const { moving, naming, picking, question } = useDialogs()
+const { moving, settings } = useDialogs()
 const { newSheet, svgToo } = useSheets()
 const { renameProject } = useProjects()
 
 definePageMeta({ key: (route) => `p/${String((route.params as { project: string }).project)}` }) // made anew for each project, and stays below its pictures
 
 const { projectId, pictureId, sheetId, view, show, home, toProjects } = useWhere()
+const { open: menu } = useMenu()
 const here = projectId.value
 enter(here)
 const project = computed(() => state.projects?.find((q) => q.id === here)) // not known yet while the page loads
 const picker = ref<HTMLInputElement>()
-const wide = matchMedia('(min-width: 761px)').matches
+const panel = ref(false) // on phones the settings are only there when asked for
 
 const of = (kind: Kind) => state.pictures.filter((p) => p.kind === kind)
 const pictures = computed(() => of(view.value))
@@ -65,93 +66,98 @@ const progress = computed(() => {
   return waiting.value.length ? `${waiting.value.length} to go` : ''
 })
 
-function keys(e: KeyboardEvent) {
-  if (inside.value || question.value || moving.value || naming.value || picking.value || (e.target as HTMLElement).matches('input')) return
+useKeys((e) => {
+  if (inside.value) return
   if (e.key === 'Escape') nothing()
   if (e.key === 'Delete' && selected.value.length) remove(selected.value)
   if (e.key === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); everything() }
-}
-onMounted(() => addEventListener('keydown', keys))
-onBeforeUnmount(() => removeEventListener('keydown', keys))
+})
+const finished = computed(() => selected.value.filter((p) => p.status === 'ready' || p.status === 'failed'))
+const what = computed(() => (view.value === 'photo' ? 'photos' : 'stickers'))
+const title = computed(() => (!selected.value.length ? `New ${what.value}` : selected.value.length > 1 ? `${selected.value.length} ${what.value}` : selected.value[0]!.name))
+const about = computed(() => {
+  if (selected.value.length) return selected.value.length > 1 ? 'Changes count for all of them.' : 'Click the picture to open it.'
+  return pictures.value.length ? `For the ones you add next. To change ${what.value} that are here already, tick them.` : `Choose how your ${what.value} start. You can still change each one later.`
+})
 </script>
 
 <template>
-  <header class="inside">
-    <button type="button" class="btn back" aria-label="Projects" @click="toProjects"><BackIcon /><span class="long">Projects</span></button>
-    <h1><BaseNameField v-if="project" :name="project.name" :save="(name) => renameProject(project!.id, name)" aria-label="Project name" /></h1>
-    <nav class="seg views" aria-label="What to make">
-      <button v-for="(label, kind) in VIEWS" :key="kind" type="button" :aria-pressed="view === kind" @click="home(kind)"><component :is="VIEW_ICONS[kind]" />{{ label }}<b v-if="of(kind).length">{{ of(kind).length }}</b></button>
-    </nav>
-    <span v-if="progress" class="progress" role="status">{{ progress }}</span>
-    <button v-if="unfinished.length" type="button" class="btn quiet stop" :aria-label="unfinished.length > 1 ? 'Cancel all' : 'Cancel'" title="Cancel" @click="remove(unfinished)"><CloseIcon /><span class="long">Cancel{{ unfinished.length > 1 ? ' all' : '' }}</span></button>
-    <span class="grow" />
-    <button type="button" class="btn add" :class="{ main: !ready.length }" aria-label="Add pictures" @click="picker?.click()"><AddIcon /><span>Add <span class="long">{{ view === 'photo' ? 'photos' : 'pictures' }}</span></span></button>
-    <button v-if="ready.length && view === 'sticker'" type="button" class="btn" :disabled="arranging" @click="makeSheet"><SheetIcon /><span class="long">New sticker sheet</span><span class="short">Sheet</span></button>
-    <button v-if="ready.length" type="button" class="btn main" :disabled="!!making.length" @click="zip()"><DownloadIcon /><span>Download <span class="long">all ({{ ready.length }})</span></span></button>
-    <ProjectMenu v-if="project" :project="project" @gone="toProjects" />
-    <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden @change="picked" />
-  </header>
+  <div class="relative grid h-full grid-cols-[minmax(0,1fr)_300px] grid-rows-[auto_auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_320px] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto]">
+    <header class="@container col-start-1">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5.5 py-3.5 max-md:gap-x-1.5 max-md:px-3 max-md:py-2.5">
+        <UButton :icon="MenuIcon" variant="ghost" class="size-11 px-0 lg:hidden" aria-label="Menu" @click="menu = true" />
+        <h1 class="min-w-0 max-md:flex-1"><BaseNameField v-if="project" class="-ml-1.5 field-sizing-content max-w-[min(320px,100%)] min-w-20 text-[21px]/7 font-bold tracking-tight max-md:text-[19px]" :name="project.name" :save="(name) => renameProject(project!.id, name)" aria-label="Project name" /></h1>
+        <BaseChoice class="max-md:order-last max-md:w-full" label="What to make" :options="choices(VIEWS, VIEW_ICONS)" :model-value="view" @pick="home">
+          <template #default="{ option }">{{ option.label }}<b v-if="of(option.value).length" class="font-medium text-soft tabular-nums">{{ of(option.value).length }}</b></template>
+        </BaseChoice>
+        <span class="flex-1 max-md:hidden" />
+        <UButton :icon="AddIcon" label="Add" :aria-label="`Add ${view === 'photo' ? 'photos' : 'pictures'}`" :color="ready.length ? 'neutral' : 'primary'" :variant="ready.length ? 'soft' : 'solid'" class="max-md:min-h-11" @click="picker?.click()" />
+        <UButton v-if="ready.length" :icon="DownloadIcon" color="primary" variant="solid" class="max-md:size-11 max-md:px-0" aria-label="Download all" :disabled="!!making.length" @click="zip()"><span class="max-md:hidden">Download all</span></UButton>
+        <ProjectMenu v-if="project" :project="project" @gone="toProjects" />
+        <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden @change="picked" />
+      </div>
+    </header>
+    <ProjectBanner class="col-start-1" />
 
-  <p v-if="state.health?.message" class="banner" role="status">{{ state.health.message }}</p>
-
-  <main v-if="pictures.length || state.defaults">
-    <div class="lists">
-      <section v-if="state.sheets.length && view === 'sticker'" aria-label="Sticker sheets">
-        <h2>Sticker sheets</h2>
-        <ul class="grid">
+    <main v-if="pictures.length || state.defaults" class="thin-scroll col-start-1 row-start-3 grid content-start gap-3.5 overflow-y-auto px-5.5 pb-6 max-md:px-3.5" :class="{ 'md:pb-24': selected.length }">
+      <div v-if="progress" class="flex items-center gap-2">
+        <span class="text-soft tabular-nums" role="status">{{ progress }}</span>
+        <UButton v-if="unfinished.length" :icon="CloseIcon" variant="ghost" size="sm" :label="unfinished.length > 1 ? 'Cancel all' : 'Cancel'" @click="remove(unfinished)" />
+      </div>
+      <button v-if="!selected.length" type="button" class="flex min-h-11 items-center gap-2.5 rounded-xl border border-line bg-panel px-3.5 font-semibold md:hidden" :aria-expanded="panel" @click="panel = !panel">
+        <SettingsIcon class="text-accent" /><span class="flex-1 text-left">New {{ what }}</span><DownIcon class="text-soft transition-transform" :class="{ 'rotate-180': panel }" />
+      </button>
+      <template v-if="view === 'sticker' && (state.sheets.length || ready.length)">
+        <h2 class="text-[15px] font-bold text-soft">Sticker sheets</h2>
+        <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(250px,100%),1fr))] gap-3">
           <ProjectSheetTile v-for="s in state.sheets" :key="s.id" :sheet="s" @open="show(`sheet/${s.id}`)" />
+          <li v-if="ready.length">
+            <button type="button" class="flex size-full min-h-14 items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-line px-5 font-semibold text-soft transition-colors enabled:hover:border-accent enabled:hover:text-ink disabled:opacity-45" :disabled="arranging" @click="makeSheet">
+              <AddIcon />{{ arranging ? 'Arranging…' : selectedReady.length ? `New sheet with ${selectedReady.length === 1 ? 'this one' : `these ${selectedReady.length}`}` : 'New sheet with all' }}
+            </button>
+          </li>
         </ul>
-        <h2>Stickers</h2>
-      </section>
-      <ul v-if="pictures.length" class="grid">
+        <h2 class="mt-2 text-[15px] font-bold text-soft">Stickers</h2>
+      </template>
+      <ul v-if="pictures.length" class="grid grid-cols-[repeat(auto-fill,minmax(186px,1fr))] gap-x-4.5 gap-y-5.5 p-[3px] max-md:grid-cols-2 max-md:gap-x-3">
         <ProjectPictureTile v-for="p in pictures" :key="p.id" :picture="p" :selected="chosen.has(p.id)" @open="show(p.id)" @select="(e) => select(p.id, e)" />
       </ul>
-      <button v-else type="button" class="drop mat" @click="picker?.click()">
-        <DropIcon />
-        <strong>{{ view === 'photo' ? 'Drop photos here' : 'Drop pictures here' }}</strong>
+      <AppBig v-else :title="view === 'photo' ? 'Drop photos here' : 'Drop pictures here'" :icon="DropIcon" @click="picker?.click()">
         <span>{{ view === 'photo' ? 'to make them sharper and larger, change the background, crop them, or add text.' : 'to turn them into stickers with an outline, ready for the Cricut.' }}</span>
         <span>Or click to choose them. JPG, PNG, WebP or the pages of a PDF, as many as you like.</span>
-      </button>
-    </div>
-    <aside>
-      <details v-if="selected.length" class="chosen" :open="wide">
-        <summary :title="selected.length > 1 ? undefined : selected[0]!.name">
-          <span class="pile"><BasePic v-for="p in selected.slice(0, 3)" :key="p.id" :src="image(p, 'thumb')" alt="" /></span>
-          <span class="cut">{{ selected.length > 1 ? `${selected.length} ${view === 'photo' ? 'photos' : 'stickers'}` : selected[0]!.name }}</span>
-        </summary>
+      </AppBig>
+    </main>
+
+    <aside
+      v-if="selected.length || state.defaults" :aria-label="title"
+      class="thin-scroll col-start-2 row-span-full flex flex-col gap-6 overflow-y-auto border-l border-line bg-panel p-5 max-md:col-start-1 max-md:row-span-1 max-md:row-start-4 max-md:h-[45dvh] max-md:border-t max-md:border-l-0 max-md:p-4" :class="{ 'max-md:hidden': !panel }"
+    >
+      <div class="flex items-center gap-3">
+        <span v-if="selected.length" class="flex flex-none"><BasePic v-for="(p, i) in selected.slice(0, 3)" :key="p.id" :src="image(p, 'thumb')" alt="" class="size-9 rounded-lg bg-mat object-contain p-[3px] ring-2 ring-panel" :class="{ '-ml-5': i }" /></span>
+        <BaseTitle :title="title" :hint="about" class="min-w-0" />
+      </div>
+      <template v-if="selected.length">
         <template v-if="view === 'photo'">
           <PanelPhoto :settings="(selected as Photo[]).map((p) => p.settings)" :back="(selected as Photo[]).every((p) => p.back)" :ids="ids" @change="(s, ids) => changeSome(here, 'photo', ids, s)" />
-          <details class="more">
-            <summary>Light and colour</summary>
-            <PanelLight :settings="(selected as Photo[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'photo', ids, s)" />
-          </details>
+          <BaseFold label="Light and colour" class="-mt-6 border-b"><PanelLight :settings="(selected as Photo[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'photo', ids, s)" /></BaseFold>
         </template>
         <PanelSticker v-else :settings="(selected as Sticker[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'sticker', ids, s)" />
-      </details>
-      <details v-else-if="state.defaults" :key="view" class="chosen" :open="wide">
-        <summary><SettingsIcon />{{ view === 'photo' ? 'New photos' : 'New stickers' }}</summary>
-        <div class="none">
-          <p class="hint">{{ pictures.length ? `For the ones you add next. To change ${view === 'photo' ? 'photos' : 'stickers'} that are here already, tick them.` : `Choose how your ${view === 'photo' ? 'photos' : 'stickers'} start. You can still change each one later.` }}</p>
-          <button v-if="pictures.length" type="button" class="btn" @click="everything">Select all</button>
+        <div v-if="finished.length" class="mt-auto grid gap-2 border-t border-line pt-4">
+          <UButton :icon="AgainIcon" label="Do again" @click="doAgain(finished)" />
+          <p class="text-[13px] text-soft">Once more from the start, with the <button type="button" class="font-semibold underline" @click="settings = 'speed'">speed and quality</button> chosen now.</p>
         </div>
-        <PanelPhoto v-if="view === 'photo'" fresh :settings="[{ ...state.defaults.photo, ...beforehand }]" :ids="[]" @change="(s) => changeNew(here, 'photo', s)" />
-        <PanelSticker v-else :settings="[state.defaults.sticker]" :ids="[]" @change="(s) => changeNew(here, 'sticker', s)" />
-      </details>
-      <label v-if="view === 'sticker'" class="switch"><input v-model="svgToo" type="checkbox" /><span>Add cut lines (SVG) to downloads</span></label>
-      <AppSpeed :selected="selected" :open="wide && !pictures.length" />
+      </template>
+      <template v-else-if="state.defaults">
+        <PanelPhoto v-if="view === 'photo'" key="photo" fresh :settings="[{ ...state.defaults.photo, ...beforehand }]" :ids="[]" @change="(s) => changeNew(here, 'photo', s)" />
+        <PanelSticker v-else key="sticker" :settings="[state.defaults.sticker]" :ids="[]" @change="(s) => changeNew(here, 'sticker', s)" />
+        <UButton class="mt-auto" :icon="SpeedIcon" variant="ghost" label="Speed and quality" @click="settings = 'speed'" />
+      </template>
     </aside>
-  </main>
 
-  <div v-if="selected.length && !inside" class="bar" role="toolbar" aria-label="Selected pictures">
-    <strong>{{ selected.length }} selected</strong>
-    <button v-if="selected.length < pictures.length" type="button" class="btn quiet" @click="everything">Select all</button>
-    <button type="button" class="btn quiet" @click="nothing">Clear</button>
-    <span class="grow" />
-    <button v-if="selectedReady.length && view === 'sticker'" type="button" class="btn" :disabled="arranging" @click="makeSheet"><SheetIcon /><span class="long">Make a sheet</span><span class="short">Sheet</span></button>
-    <button type="button" class="btn" @click="moving = selected"><MoveToIcon />Move</button>
-    <button v-if="selectedReady.length" type="button" class="btn" :disabled="!!making.length" @click="zip(selectedReady)"><DownloadIcon />Download</button>
-    <button type="button" class="btn danger" @click="remove(selected)"><RemoveIcon />Remove</button>
+    <ProjectSelectionBar
+      v-if="selected.length && !inside" v-model:panel="panel" :count="selected.length" :of="pictures.length" :ready="selectedReady.length" :sheets="view === 'sticker'" :arranging="arranging" :making="!!making.length"
+      @all="everything" @clear="nothing" @sheet="makeSheet" @move="moving = selected" @download="zip(selectedReady)" @remove="remove(selected)"
+    />
+    <NuxtPage />
   </div>
-
-  <NuxtPage v-if="inside" />
 </template>

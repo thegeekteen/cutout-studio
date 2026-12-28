@@ -52,26 +52,22 @@ function up(e: PointerEvent) {
 
 <template>
   <div
-    ref="stage" class="stage mat compare" :class="{ near, same }" @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up"
+    ref="stage" class="stage" :class="near ? 'hand' : same ? '' : 'cursor-ew-resize'" @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up"
     @wheel.prevent="wheel"
   >
     <template v-if="room.w">
-      <BasePic v-if="after" :src="after" alt="After" :style="box" />
-      <div v-if="!after || !same" class="old mat" :style="{ ...box, clipPath: after ? clip : undefined }"><div :style="{ inset: `${edge * view.z}px` }"><BasePic :src="before" alt="Before" :style="old" /></div></div>
+      <BasePic v-if="after" :src="after" alt="After" class="absolute max-w-none" :style="box" />
+      <div v-if="!after || !same" class="absolute bg-mat" :style="{ ...box, clipPath: after ? clip : undefined }"><div class="absolute overflow-hidden" :style="{ inset: `${edge * view.z}px` }"><BasePic :src="before" alt="Before" class="absolute max-w-none" :style="old" /></div></div>
       <template v-if="after && !same">
         <div
-          class="grip" role="slider" tabindex="0" aria-label="Line between before and after" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(cut * 100)"
+          class="absolute -ml-[1.5px] w-[3px] cursor-ew-resize bg-mark outline-offset-4" role="slider" tabindex="0" aria-label="Line between before and after" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(cut * 100)"
           :style="{ left: `${line}px`, top: `${Math.max(view.y, 0)}px`, height: `${Math.min(view.y + size[1] * view.z, room.h) - Math.max(view.y, 0)}px` }"
-          @keydown.left.stop.prevent="slide(line - room.w / 25)" @keydown.right.stop.prevent="slide(line + room.w / 25)"
-        ><i><GripIcon /></i></div>
-        <span class="lab l">Before</span><span class="lab r">After</span>
+          @keydown.left.prevent="slide(line - room.w / 25)" @keydown.right.prevent="slide(line + room.w / 25)"
+        ><i class="absolute top-1/2 left-1/2 grid size-[42px] -translate-1/2 place-items-center rounded-full bg-mark text-on-mark"><GripIcon class="size-6" /></i></div>
+        <span v-for="(name, side) in { left: 'Before', right: 'After' }" :key="side" class="pointer-events-none absolute top-3.5 rounded-md border border-line bg-panel px-2.5 py-0.5 text-[13px] font-semibold" :style="{ [side]: '14px' }">{{ name }}</span>
       </template>
     </template>
-    <div v-if="working" class="working" role="status"><span>{{ working }}</span><progress :value="progress" :aria-label="working" /></div>
-    <div class="zoom" @pointerdown.stop>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
-      <button type="button" @click="fit">Fit</button>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
-    </div>
+    <EditorWorking v-if="working" :what="working" :progress="progress" />
+    <BaseZoomBar @zoom="zoom" @fit="fit" />
   </div>
 </template>

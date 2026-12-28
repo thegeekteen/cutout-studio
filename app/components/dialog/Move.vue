@@ -4,18 +4,17 @@ const { moving } = useDialogs()
 const { moveTo, newProject } = useProjects()
 const { state } = useStudio()
 
-const box = useTemplateRef('box')
+const pictures = shallowRef<Picture[]>([]) // stays while the dialog fades away
 const name = ref('')
 const busy = ref(false)
 const others = computed(() => state.projects?.filter((q) => q.id !== state.project) ?? [])
-const sheets = computed(() => sheetsWith(moving.value ?? []))
-const what = computed(() => (moving.value?.length === 1 ? moving.value[0]!.name : `${moving.value?.length} pictures`))
+const sheets = computed(() => sheetsWith(pictures.value))
+const what = computed(() => (pictures.value.length === 1 ? pictures.value[0]!.name : `${pictures.value.length} pictures`))
 
-watch(moving, async (m) => {
+watch(moving, (m) => {
+  if (!m) return
+  pictures.value = m
   name.value = ''
-  await nextTick()
-  if (m) box.value?.showModal()
-  else box.value?.close()
 })
 async function go(to?: string) {
   if (busy.value || !moving.value) return
@@ -27,22 +26,21 @@ async function go(to?: string) {
 </script>
 
 <template>
-  <dialog ref="box" class="ask" aria-labelledby="move-to" @cancel.prevent="moving = null" @click.self="moving = null" @keydown.stop>
-    <form v-if="moving" method="dialog" @submit.prevent="go()">
-      <h2 id="move-to">Move {{ what }} to</h2>
-      <p v-if="sheets.length">{{ moving.length === 1 ? 'It leaves' : 'They leave' }} {{ sheets.join(', ') }}.</p>
-      <ul v-if="others.length" class="places">
+  <UModal :open="!!moving" :title="`Move ${what} to`" :description="sheets.length ? `${pictures.length === 1 ? 'It leaves' : 'They leave'} ${sheets.join(', ')}.` : ''" :close="false" :ui="{ content: 'max-w-[420px]' }" @update:open="moving = null">
+    <template #body>
+      <ul v-if="others.length" class="thin-scroll -mx-2 mb-4 grid max-h-[40dvh] gap-0.5 overflow-auto">
         <li v-for="q in others" :key="q.id">
-          <button type="button" :disabled="busy" @click="go(q.id)">
-            <BasePic v-if="q.faces[0]" :src="image(q.faces[0], 'thumb')" alt="" /><i v-else />
-            <span><strong>{{ q.name }}</strong><small>{{ contents(q) || 'Empty' }}</small></span>
+          <button type="button" class="flex w-full items-center gap-3 rounded-[10px] p-2 text-left enabled:hover:bg-raised disabled:opacity-45" :disabled="busy" @click="go(q.id)">
+            <span class="size-11 flex-none rounded-lg bg-mat p-1"><BasePic v-if="q.faces[0]" :src="image(q.faces[0], 'thumb')" alt="" class="size-full object-contain" /></span>
+            <span class="grid min-w-0"><strong class="truncate font-semibold">{{ q.name }}</strong><small class="text-[13px] text-soft">{{ contents(q) || 'Empty' }}</small></span>
           </button>
         </li>
       </ul>
-      <label class="field">{{ others.length ? 'Or a new project' : 'A new project' }}
-        <span class="row"><input v-model="name" type="text" maxlength="80" placeholder="New project" autocomplete="off" spellcheck="false" /><button type="submit" class="btn" :disabled="busy">Make and move</button></span>
-      </label>
-      <button type="button" class="btn wide" @click="moving = null">Cancel</button>
-    </form>
-  </dialog>
+      <form class="grid gap-1.5" @submit.prevent="go()">
+        <label for="move-new" class="text-[13px] font-semibold text-soft">{{ others.length ? 'Or a new project' : 'A new project' }}</label>
+        <span class="flex gap-2"><UInput id="move-new" v-model="name" maxlength="80" placeholder="New project" autocomplete="off" spellcheck="false" /><UButton type="submit" label="Make and move" :disabled="busy" /></span>
+      </form>
+    </template>
+    <template #footer><UButton class="flex-1" label="Cancel" @click="moving = null" /></template>
+  </UModal>
 </template>

@@ -4,7 +4,6 @@ import { plain } from '~/utils/core/light'
 
 const { change, makeSticker, remove, rename, retry, useForAll } = usePictures()
 const { get } = useStudio()
-const { question } = useDialogs()
 
 const props = defineProps<{ picture: Photo; many: boolean }>()
 const emit = defineEmits<{ close: []; step: [number]; sticker: [] }>()
@@ -34,7 +33,6 @@ async function download() {
 const canFix = computed(() => p.value.editor_width !== null)
 const ready = computed(() => p.value.status === 'ready')
 watch([canFix, ready], ([can, r]) => { if (!r || (!can && tab.value === 'fix')) tab.value = 'look' })
-const dialog = useTemplateRef('dialog')
 
 // while the models work on a change, the last result stays on screen
 const after = ref<string | null>(null)
@@ -47,10 +45,9 @@ watch(p, (q) => {
 }, { immediate: true, deep: true })
 const working = computed(() => (p.value.status === 'ready' || p.value.status === 'failed' ? '' : p.value.step ? steps[p.value.step] : 'Waiting'))
 
-useCover(dialog, (e) => {
-  if (question.value || busyField(e)) return
+useKeys((e) => {
   if (e.key === 'Escape') emit('close')
-  if (tab.value === 'look' && props.many && !(e.target as HTMLElement).matches('input')) {
+  if (tab.value === 'look' && props.many && !onSlider(e)) {
     if (e.key === 'ArrowRight') emit('step', 1)
     if (e.key === 'ArrowLeft') emit('step', -1)
   }
@@ -65,59 +62,40 @@ async function sticker() {
 async function away() {
   if (await remove([p.value])) emit('close')
 }
+const tabs = computed((): EditorTab[] => [
+  { id: 'look', label: 'Settings', icon: SettingsIcon },
+  { id: 'crop', label: 'Crop', icon: CropIcon, disabled: !ready.value },
+  { id: 'light', label: 'Light', icon: LightIcon, disabled: !ready.value },
+  { id: 'mark', label: 'Text', icon: TextIcon, title: 'Text and drawings', disabled: !ready.value },
+  { id: 'touch', label: 'Touch up', icon: TouchIcon, disabled: !ready.value },
+  ...(canFix.value || p.value.settings.background !== 'keep' ? [{ id: 'fix', label: 'Cutout', icon: CutoutIcon, title: 'Put back or erase parts', disabled: !canFix.value, dot: p.value.missing.length && !p.value.strokes_count ? 'Part may be missing' : undefined }] : []),
+])
+const LINK = 'font-semibold underline'
 </script>
 
 <template>
-  <section ref="dialog" class="detail" role="dialog" aria-modal="true" :aria-label="p.name" tabindex="-1">
-    <header>
-      <button type="button" class="btn" aria-label="All photos" @click="$emit('close')"><BackIcon /><span class="long">All photos</span></button>
-      <h2><BaseNameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name of the photo" /></h2>
-      <span class="grow" />
-      <template v-if="many">
-        <button type="button" class="btn quiet" aria-label="Previous photo" @click="$emit('step', -1)"><PreviousIcon /></button>
-        <button type="button" class="btn quiet" aria-label="Next photo" @click="$emit('step', 1)"><NextIcon /></button>
-      </template>
-      <button type="button" class="btn main" :disabled="p.status !== 'ready'" @click="download"><DownloadIcon />Download</button>
-    </header>
-
-    <div class="seg tabs many" role="tablist">
-      <button type="button" role="tab" :aria-selected="tab === 'look'" :aria-pressed="tab === 'look'" @click="go('look')"><SettingsIcon />Settings</button>
-      <button type="button" role="tab" :aria-selected="tab === 'crop'" :aria-pressed="tab === 'crop'" :disabled="!ready" @click="go('crop')"><CropIcon />Crop</button>
-      <button type="button" role="tab" :aria-selected="tab === 'light'" :aria-pressed="tab === 'light'" :disabled="!ready" @click="go('light')"><LightIcon />Light</button>
-      <button type="button" role="tab" :aria-selected="tab === 'mark'" :aria-pressed="tab === 'mark'" :disabled="!ready" @click="go('mark')"><TextIcon />Text &amp; draw</button>
-      <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="go('touch')"><TouchIcon />Touch up</button>
-      <button
-        v-if="canFix || p.settings.background !== 'keep'" type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!canFix"
-        title="Put back or erase parts" @click="go('fix')"
-      >
-        <CutoutIcon />Cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
-      </button>
-    </div>
-
-    <EditorCrop v-if="tab === 'crop'" ref="cropper" :picture="p" @done="go('look')" />
-    <EditorLight v-else-if="tab === 'light'" ref="lighter" :picture="p" @change="apply" @done="go('look')" />
-    <EditorMark v-else-if="tab === 'mark'" ref="marker" :picture="p" @done="go('look')" />
+  <EditorShell :name="p.name" what="photo" back="Photos" :tabs="tabs" :tab="tab" :many="many" :ready="ready" :rename="(name) => rename(p.id, name)" @close="$emit('close')" @step="(by) => $emit('step', by)" @go="(t) => go(t as Tab)" @download="download">
+    <EditorCrop v-if="tab === 'crop'" ref="cropper" :picture="p" />
+    <EditorLight v-else-if="tab === 'light'" ref="lighter" :picture="p" @change="apply" />
+    <EditorMark v-else-if="tab === 'mark'" ref="marker" :picture="p" />
     <EditorTouch v-else-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
     <EditorCutout v-else-if="tab === 'fix'" :picture="p" />
     <template v-else>
       <EditorCompare :before="image(p, 'before')" :after="after" :frame="p.frame" :input="p.input" :size="p.output" :edge="p.edge" :same="same" :working="working" :progress="p.progress" />
-      <div class="side">
-        <div class="result">
-          <strong>{{ pixels(p.output) }}</strong>
-          <span class="hint">{{ pixels(p.output) === pixels(p.input) ? 'The size it came in.' : `Was ${pixels(p.input)}.` }} Downloads as {{ { jpg: 'JPG', png: 'PNG', webp: 'WebP' }[p.ends] }}.</span>
-          <p v-if="p.missing.length && !p.strokes_count" class="tag maybe">
-            Part may be missing. <button type="button" class="link" @click="tab = 'fix'">Have a look</button>
-          </p>
-          <p v-if="p.status === 'failed'" class="hint bad">That did not work: {{ p.error }} <button type="button" class="link" @click="retry(p.id)">Try again</button></p>
+      <EditorSide>
+        <div class="grid gap-2">
+          <BaseTitle big :title="pixels(p.output)">{{ pixels(p.output) === pixels(p.input) ? 'The size it came in.' : `Was ${pixels(p.input)}.` }} Downloads as {{ { jpg: 'JPG', png: 'PNG', webp: 'WebP' }[p.ends] }}.</BaseTitle>
+          <BaseTag v-if="p.missing.length && !p.strokes_count" kind="maybe">Part may be missing. <button type="button" :class="LINK" @click="go('fix')">Have a look</button></BaseTag>
+          <p v-if="p.status === 'failed'" class="text-[13px] text-warn" role="alert">That did not work: {{ p.error }} <button type="button" :class="LINK" @click="retry(p.id)">Try again</button></p>
         </div>
         <PanelPhoto ref="panel" :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" :back="p.back" @change="apply" />
-        <button v-if="canFix" type="button" class="btn" @click="tab = 'fix'"><CutoutIcon />Put back or erase parts</button>
-        <div class="foot">
-          <button type="button" class="btn" :disabled="making" @click="sticker"><StickerIcon />Make a sticker of this</button>
-          <button v-if="many" type="button" class="btn" @click="useForAll(p)"><AllIcon />Use these for all photos</button>
-          <button type="button" class="btn quiet" @click="away"><RemoveIcon />Remove</button>
-        </div>
-      </div>
+        <EditorFoot class="border-t-0 pt-0">
+          <UButton v-if="canFix" :icon="CutoutIcon" label="Put back or erase parts" @click="go('fix')" />
+          <UButton :icon="StickerIcon" label="Make a sticker of this" :disabled="making" @click="sticker" />
+          <UButton v-if="many" :icon="AllIcon" label="Use these for all photos" @click="useForAll(p)" />
+          <UButton :icon="RemoveIcon" label="Remove" variant="ghost" @click="away" />
+        </EditorFoot>
+      </EditorSide>
     </template>
-  </section>
+  </EditorShell>
 </template>

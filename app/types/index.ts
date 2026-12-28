@@ -1,3 +1,5 @@
+import type { Component } from 'vue'
+
 export interface Settings {
   outline: boolean
   outline_mm: number
@@ -202,4 +204,29 @@ export interface Options {
 export interface Listing {
   pictures: Picture[]
   defaults: { sticker: Settings; photo: PhotoSettings }
+}
+
+/** One of several things to choose from. */
+export interface Choice<T = string> {
+  value: T
+  label: string
+  icon?: Component
+  title?: string
+  disabled?: boolean
+}
+/** A tool of an editor, such as a brush. */
+export interface Tool<T extends string = string> {
+  id: T
+  name: string
+  icon: Component
+  about?: string
+}
+/** A tab of an editor. */
+export interface EditorTab {
+  id: string
+  label: string
+  icon: Component
+  disabled?: boolean
+  dot?: string // something needs a look there: says what
+  title?: string
 }

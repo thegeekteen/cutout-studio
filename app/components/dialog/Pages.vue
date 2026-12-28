@@ -1,11 +1,10 @@
 <script setup lang="ts">
 const { answerPages, picking } = useDialogs()
 
-const SHARPNESS = { 150: 'Normal', 300: 'High', 600: 'Very high' }
+const SHARPNESS: Choice<number>[] = [{ value: 150, label: 'Normal' }, { value: 300, label: 'High' }, { value: 600, label: 'Very high' }]
 const BACKGROUND = { transparent: 'Transparent', white: 'White' } as const
 const STICKER = 3000 // the long side of a sticker, `master` in core/studio.ts
 
-const box = useTemplateRef('box')
 const list = useTemplateRef('list')
 const pdf = computed(() => picking.value?.pdf)
 const ticked = ref(new Set<number>())
@@ -22,9 +21,8 @@ watch(picking, async (now) => {
   last = 0
   everything()
   look.value = { dpi: 300, background: now?.kind === 'sticker' ? 'transparent' : 'white' }
-  await nextTick()
-  if (!now) return box.value?.close()
-  box.value?.showModal()
+  if (!now) return
+  await until(() => !!list.value) // the dialog comes a moment later
   // small pictures only of the pages that come into sight
   eye = new IntersectionObserver((seen) => {
     for (const { isIntersecting, target } of seen) {
@@ -34,7 +32,7 @@ watch(picking, async (now) => {
       now.pdf.preview(n).then((url) => { if (url && picking.value === now) shown.value[n] = url }, () => {}) // the page can still be chosen by its number
     }
   }, { root: list.value, rootMargin: '200px' })
-  for (const li of list.value!.children) eye.observe(li)
+  for (const li of list.value?.children ?? []) eye.observe(li)
 })
 
 // Pages can differ in size, so it is said of the first one that is ticked.
@@ -65,43 +63,40 @@ const add = () => { if (ticked.value.size) answerPages({ pages: [...ticked.value
 </script>
 
 <template>
-  <dialog ref="box" class="ask leaves" aria-labelledby="which-pages" @cancel.prevent="answerPages()" @keydown.stop>
-    <form v-if="pdf" method="dialog" :class="look.background" @submit.prevent="add">
-      <h2 id="which-pages">{{ pdf.count === 1 ? `Add ${pdf.name}` : `Which pages of ${pdf.name}?` }}</h2>
-      <div v-if="pdf.count > 1" class="row">
-        <p>{{ ticked.size }} of {{ pdf.count }}</p>
-        <button type="button" class="btn quiet" :disabled="ticked.size === pdf.count" @click="everything">Select all</button>
-        <button type="button" class="btn quiet" :disabled="!ticked.size" @click="ticked.clear()">Select none</button>
-      </div>
-      <ul ref="list" :class="{ one: pdf.count === 1 }">
-        <li v-for="n in pdf.count" :key="n" :data-page="n">
-          <span v-if="pdf.count === 1" class="leaf"><img :src="shown[n]" :class="{ coming: !shown[n] }" alt="The page" /></span>
-          <button v-else type="button" role="checkbox" :aria-checked="ticked.has(n)" :aria-label="`Page ${n}`" @click="tick(n, $event)">
-            <span class="leaf"><img :src="shown[n]" :class="{ coming: !shown[n] }" alt="" /></span>
-            <span class="check"><DoneIcon /></span>
-            {{ n }}
-          </button>
-        </li>
-      </ul>
-      <div class="page-look">
-        <div class="field">
-          Sharpness
-          <div class="seg" role="group" aria-label="Sharpness">
-            <button v-for="(label, dpi) in SHARPNESS" :key="dpi" type="button" :aria-pressed="look.dpi === +dpi" @click="look.dpi = +dpi">{{ label }}</button>
-          </div>
+  <UModal :open="!!picking" :title="!pdf ? '' : pdf.count === 1 ? `Add ${pdf.name}` : `Which pages of ${pdf.name}?`" :close="false" :ui="{ content: 'max-w-[720px]' }" @update:open="answerPages()">
+    <template #body>
+      <form v-if="pdf" id="which-pages" class="grid gap-4" @submit.prevent="add">
+        <div v-if="pdf.count > 1" class="flex flex-wrap items-center gap-1">
+          <p class="flex-1 text-soft tabular-nums">{{ ticked.size }} of {{ pdf.count }}</p>
+          <UButton variant="ghost" label="Select all" :disabled="ticked.size === pdf.count" @click="everything" />
+          <UButton variant="ghost" label="Select none" :disabled="!ticked.size" @click="ticked.clear()" />
         </div>
-        <div class="field">
-          Background
-          <div class="seg" role="group" aria-label="Background">
-            <button v-for="(label, b) in BACKGROUND" :key="b" type="button" :aria-pressed="look.background === b" @click="look.background = b">{{ label }}</button>
-          </div>
+        <ul ref="list" class="thin-scroll -m-1 grid max-h-[50dvh] gap-3 overflow-auto p-1" :class="pdf.count === 1 ? 'grid-cols-[minmax(0,270px)] justify-center' : 'grid-cols-[repeat(auto-fill,minmax(min(118px,28%),1fr))]'">
+          <li v-for="n in pdf.count" :key="n" :data-page="n">
+            <component
+              :is="pdf.count === 1 ? 'span' : 'button'" class="relative grid w-full justify-items-center gap-1.5 rounded-[10px] bg-mat p-2.5 text-[13px] text-white tabular-nums select-none" :class="{ 'outline-3 outline-accent': pdf.count > 1 && ticked.has(n) }"
+              v-bind="pdf.count === 1 ? {} : { type: 'button', role: 'checkbox', 'aria-checked': ticked.has(n), 'aria-label': `Page ${n}`, onClick: (e: MouseEvent) => tick(n, e) }"
+            >
+              <span class="grid aspect-3/4 w-full place-items-center">
+                <img
+                  :src="shown[n]" class="max-h-full min-h-0 max-w-full min-w-0" :alt="pdf.count === 1 ? 'The page' : ''"
+                  :class="[look.background === 'white' ? 'bg-white' : 'bg-[repeating-conic-gradient(#7d9c96_0_25%,#a5c3bd_0_50%)] bg-size-[16px_16px]', { coming: !shown[n], 'opacity-40': pdf.count > 1 && !ticked.has(n) }]"
+                />
+              </span>
+              <template v-if="pdf.count > 1"><ProjectTick class="absolute top-2 left-2" :on="ticked.has(n)" />{{ n }}</template>
+            </component>
+          </li>
+        </ul>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <BaseGroup label="Sharpness"><BaseChoice v-model="look.dpi" label="Sharpness" :options="SHARPNESS" /></BaseGroup>
+          <BaseGroup label="Background"><BaseChoice v-model="look.background" label="Background" :options="choices(BACKGROUND)" /></BaseGroup>
         </div>
-      </div>
-      <p class="hint" role="status">{{ becomes || ' ' }}</p>
-      <div class="row">
-        <button type="button" class="btn grow" @click="answerPages()">Cancel</button>
-        <button type="submit" class="btn main grow" :disabled="!ticked.size" autofocus>{{ ticked.size === 1 ? 'Add 1 page' : `Add ${ticked.size} pages` }}</button>
-      </div>
-    </form>
-  </dialog>
+        <p class="min-h-5 text-[13px] text-soft" role="status">{{ becomes }}</p>
+      </form>
+    </template>
+    <template #footer>
+      <UButton class="flex-1" label="Cancel" @click="answerPages()" />
+      <UButton class="flex-1" type="submit" form="which-pages" color="primary" variant="solid" :disabled="!ticked.size" autofocus :label="ticked.size === 1 ? 'Add 1 page' : `Add ${ticked.size} pages`" />
+    </template>
+  </UModal>
 </template>

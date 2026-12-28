@@ -10,7 +10,12 @@ export default defineNuxtConfig({
   telemetry: false,
   ssr: false, // a page of plain files: the browser does everything
   router: { options: { hashMode: true } }, // works on every host, and later without one
-  css: ['@fontsource-variable/figtree', '~/assets/css/style.css'],
+  modules: ['@nuxt/ui'],
+  css: ['@fontsource-variable/figtree', '~/assets/css/main.css'],
+  ui: { fonts: false, theme: { colors: ['primary', 'error'] }, experimental: { componentDetection: true } },
+  // Nothing is fetched from elsewhere: these few are packed into the page, all others are components (app/utils/icons.ts).
+  icon: { provider: 'none', clientBundle: { icons: ['tabler:x', 'tabler:check', 'tabler:loader-2', 'tabler:chevron-down', 'tabler:chevron-right', 'tabler:minus'] } },
+  colorMode: { preference: 'dark', fallback: 'dark', storageKey: 'mode' },
   app: {
     buildAssetsDir: '/assets/', // nginx.conf and public/_headers know this folder
     head: {
@@ -19,6 +24,8 @@ export default defineNuxtConfig({
       viewport: 'width=device-width, initial-scale=1',
       meta: [{ name: 'theme-color', content: '#0c2624' }],
       link: [{ rel: 'icon', href: '/icon.svg' }],
+      // before anything is drawn, so that the wrong colours never flash; composables/useAppearance.ts does the rest
+      script: [{ innerHTML: `document.documentElement.dataset.scheme=localStorage.getItem('scheme')||'mat'`, tagPosition: 'head' }],
     },
   },
   experimental: { appManifest: false }, // would ask the server for news now and then

@@ -1,0 +1,80 @@
+/* The colour schemes. Each says the same dozen colours, for dark and for light; everything else is made from those
+   below. test/unit/schemes.test.ts checks that text and buttons can be read in all of them.
+   To add one: two more blocks here, and its name in composables/useAppearance.ts. */
+
+.dark[data-scheme='mat'] {
+  --ground: #0c2624; --panel: #0f302d; --raised: #174540; --on: #37756c; --line: #2b534e;
+  --ink: #eef6f3; --soft: #a5c3bd; --accent: #ffd447; --on-accent: #14231f; --warn: #ff9b85; --on-warn: #2a1410;
+  --mat: #123935;
+}
+.light[data-scheme='mat'] {
+  --ground: #f2f8f7; --panel: #ffffff; --raised: #e2ecea; --on: #ffffff; --line: #d0dcda;
+  --ink: #122c28; --soft: #49605d; --accent: #035d55; --on-accent: #ffffff; --warn: #b3361b; --on-warn: #ffffff;
+  --mat: #123935;
+}
+.dark[data-scheme='graphite'] {
+  --ground: #1f2023; --panel: #282a2d; --raised: #36383b; --on: #53555a; --line: #484a4e;
+  --ink: #f3f3f4; --soft: #b9bbbd; --accent: #60b6fa; --on-accent: #171f2e; --warn: #ff9b85; --on-warn: #2a1410;
+  --mat: #313336;
+}
+.light[data-scheme='graphite'] {
+  --ground: #f6f7f7; --panel: #ffffff; --raised: #e9e9eb; --on: #ffffff; --line: #d8d9da;
+  --ink: #252629; --soft: #595b5e; --accent: #0161bd; --on-accent: #ffffff; --warn: #b3361b; --on-warn: #ffffff;
+  --mat: #313336;
+}
+.dark[data-scheme='midnight'] {
+  --ground: #172034; --panel: #1f2a41; --raised: #2c3751; --on: #445579; --line: #3e4a63;
+  --ink: #f0f3fa; --soft: #b0bbd1; --accent: #4ddae9; --on-accent: #181f2e; --warn: #ff9b85; --on-warn: #2a1410;
+  --mat: #27324b;
+}
+.light[data-scheme='midnight'] {
+  --ground: #f4f7fc; --panel: #ffffff; --raised: #e5eaf3; --on: #ffffff; --line: #d4d9e4;
+  --ink: #1d263a; --soft: #515b70; --accent: #04617c; --on-accent: #ffffff; --warn: #b3361b; --on-warn: #ffffff;
+  --mat: #27324b;
+}
+.dark[data-scheme='plum'] {
+  --ground: #261b2d; --panel: #312439; --raised: #3f3248; --on: #604c6c; --line: #52445a;
+  --ink: #f5f2f7; --soft: #c1b5c9; --accent: #f695d7; --on-accent: #241b2a; --warn: #ff9b85; --on-warn: #2a1410;
+  --mat: #3a2d42;
+}
+.light[data-scheme='plum'] {
+  --ground: #f8f5fa; --panel: #ffffff; --raised: #ece7ef; --on: #ffffff; --line: #dcd7e0;
+  --ink: #2c2133; --soft: #615668; --accent: #8f2697; --on-accent: #ffffff; --warn: #b3361b; --on-warn: #ffffff;
+  --mat: #3a2d42;
+}
+.dark[data-scheme='clay'] {
+  --ground: #281e18; --panel: #332720; --raised: #42352d; --on: #645146; --line: #554740;
+  --ink: #f6f3f1; --soft: #c4b8b1; --accent: #faa453; --on-accent: #2b1b12; --warn: #ff9b85; --on-warn: #2a1410;
+  --mat: #3d3028;
+}
+.light[data-scheme='clay'] {
+  --ground: #f9f6f4; --panel: #ffffff; --raised: #ede8e6; --on: #ffffff; --line: #ded8d5;
+  --ink: #2f241e; --soft: #635852; --accent: #9d4616; --on-accent: #ffffff; --warn: #b3361b; --on-warn: #ffffff;
+  --mat: #3d3028;
+}
+.dark[data-scheme='berry'] {
+  --ground: #2d1b1d; --panel: #382426; --raised: #483133; --on: #6c4b4f; --line: #5a4346;
+  --ink: #f8f2f2; --soft: #c9b5b6; --accent: #fb89a0; --on-accent: #2c191b; --warn: #ff9b85; --on-warn: #2a1410;
+  --mat: #422c2e;
+}
+.light[data-scheme='berry'] {
+  --ground: #fbf5f6; --panel: #ffffff; --raised: #f0e7e8; --on: #ffffff; --line: #e0d6d7;
+  --ink: #332123; --soft: #685557; --accent: #b6143f; --on-accent: #ffffff; --warn: #b3361b; --on-warn: #ffffff;
+  --mat: #422c2e;
+}
+
+:root {
+  --mark: #ffd447; /* what is found or missing on a picture: yellow in every scheme, because the texts call it that */
+  --on-mark: #14231f;
+  --bad-mark: #ff9b85; /* on the mat, which is always dark */
+}
+:root.dark { color-scheme: dark; }
+:root.light { color-scheme: light; }
+
+/* What Nuxt UI calls them. */
+:root.dark, :root.light {
+  --ui-primary: var(--accent); --ui-error: var(--warn);
+  --ui-bg: var(--panel); --ui-bg-muted: var(--ground); --ui-bg-elevated: var(--raised); --ui-bg-accented: var(--line); --ui-bg-inverted: var(--ink);
+  --ui-text: var(--ink); --ui-text-highlighted: var(--ink); --ui-text-toned: var(--soft); --ui-text-muted: var(--soft); --ui-text-dimmed: var(--soft); --ui-text-inverted: var(--on-accent);
+  --ui-border: var(--line); --ui-border-muted: var(--line); --ui-border-accented: var(--line); --ui-border-inverted: var(--ink);
+}

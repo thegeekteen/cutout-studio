@@ -6,7 +6,6 @@ const { unsaved } = useStudio()
 
 /** What is kept of a photo: drag the frame, turn, flip, make straight. Saved as you go. */
 const props = defineProps<{ picture: Photo }>()
-defineEmits<{ done: [] }>()
 
 const { id, input } = props.picture
 const src = uncropped(props.picture, 2000) // the same all the time: only the frame changes here
@@ -171,6 +170,24 @@ watch(frame, () => {
 })
 defineExpose({ keep })
 
+const state = computed(() => ({ flip: flip.value, turn: turn.value, tilt: tilt.value, shape: shape.value, upright: upright.value, wanted: wanted.value }))
+const steps = useUndo(() => state.value, (was) => {
+  flip.value = was.flip
+  turn.value = was.turn
+  tilt.value = was.tilt
+  shape.value = was.shape
+  upright.value = was.upright
+  wanted.value = was.wanted
+})
+useDesk({ ...steps, saving, save: keep })
+useKeys((e) => {
+  const k = e.key.toLowerCase()
+  if (!(e.ctrlKey || e.metaKey) || (k !== 'z' && k !== 'y')) return
+  e.preventDefault()
+  if (k === 'y' || e.shiftKey) steps.redo()
+  else steps.undo()
+})
+
 const watcher = new ResizeObserver(([e]) => Object.assign(room, { w: e!.contentRect.width, h: e!.contentRect.height }))
 onMounted(() => watcher.observe(stage.value!))
 onBeforeUnmount(() => {
@@ -180,55 +197,35 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="stage" class="stage mat cropping" @pointermove="drag" @pointerup="drop" @pointercancel="drop">
+  <div ref="stage" class="stage" @pointermove="drag" @pointerup="drop" @pointercancel="drop">
     <template v-if="room.w">
-      <div class="under" :style="{ left: px(corner[0]), top: px(corner[1]) }"><BasePic :src="src" alt="The whole photo" draggable="false" :style="lay(frame, input, z)" /></div>
+      <div class="absolute" :style="{ left: px(corner[0]), top: px(corner[1]) }"><BasePic :src="src" alt="The whole photo" class="max-w-none" draggable="false" :style="lay(frame, input, z)" /></div>
       <div
-        class="cropbox" role="group" tabindex="0" aria-label="What is kept. Arrow keys move it, with Shift they change its size." :style="place"
+        class="absolute cursor-move shadow-[0_0_0_200vmax_#000000b0] outline-2 outline-white focus-visible:outline-mark before:pointer-events-none before:absolute before:inset-x-1/3 before:inset-y-0 before:border-x before:border-white/35 after:pointer-events-none after:absolute after:inset-x-0 after:inset-y-1/3 after:border-y after:border-white/35"
+        role="group" tabindex="0" aria-label="What is kept. Arrow keys move it, with Shift they change its size." :style="place"
         @pointerdown.prevent="grab($event, [0, 0])" @keydown="arrows"
       >
         <i
-          v-for="h in handles" :key="h.join()" :style="{ left: `${50 + 50 * h[0]}%`, top: `${50 + 50 * h[1]}%`, cursor: cursor(h) }"
+          v-for="h in handles" :key="h.join()" class="absolute z-1 -m-2 size-4 rounded-[5px] border-2 border-on-mark bg-mark after:absolute after:-inset-3.5" :style="{ left: `${50 + 50 * h[0]}%`, top: `${50 + 50 * h[1]}%`, cursor: cursor(h) }"
           @pointerdown.stop.prevent="grab($event, h)"
         />
       </div>
     </template>
   </div>
 
-  <div class="side">
-    <div class="result">
-      <strong>{{ pixels(output) }}</strong>
-      <span class="hint">Drag the frame or its corners. Only what is inside is kept.</span>
+  <EditorSide>
+    <BaseTitle big :title="pixels(output)" hint="Drag the frame or its corners. Only what is inside is kept." />
+    <div class="grid grid-cols-2 gap-1.5">
+      <UButton :icon="TurnLeftIcon" label="Turn left" class="px-2" @click="turnLeft" />
+      <UButton :icon="TurnRightIcon" label="Turn right" class="px-2" @click="turnRight" />
+      <UButton :icon="MirrorIcon" label="Flip sideways" class="px-2" @click="mirror" />
+      <UButton :icon="UpsideDownIcon" label="Flip over" class="px-2" @click="upsideDown" />
     </div>
-    <div class="buttons">
-      <button type="button" class="btn" @click="turnLeft"><TurnLeftIcon />Turn left</button>
-      <button type="button" class="btn" @click="turnRight"><TurnRightIcon />Turn right</button>
-      <button type="button" class="btn" @click="mirror"><MirrorIcon />Flip sideways</button>
-      <button type="button" class="btn" @click="upsideDown"><UpsideDownIcon />Flip over</button>
-    </div>
-    <label class="slider">
-      <span>Straighten</span><output>{{ tilt.toFixed(1) }}°</output>
-      <input v-model.number="tilt" type="range" :min="-TILT" :max="TILT" step="0.5" />
-    </label>
-    <div class="settings">
-      <fieldset>
-        <legend>Shape</legend>
-        <div class="seg shapes">
-          <button v-for="[s, label] in SHAPES" :key="s" type="button" :aria-pressed="shape === s" @click="pick(s)">{{ label }}</button>
-        </div>
-        <div v-if="sided" class="seg">
-          <button type="button" :aria-pressed="upright" @click="stand(true)">Upright</button>
-          <button type="button" :aria-pressed="!upright" @click="stand(false)">Wide</button>
-        </div>
-      </fieldset>
-    </div>
-    <div class="foot">
-      <button type="button" class="btn main" @click="$emit('done')"><DoneIcon />Done</button>
-      <button type="button" class="btn quiet" :disabled="whole" @click="reset"><RestoreIcon />Back to the whole photo</button>
-    </div>
-    <p class="hint" role="status">
-      <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="keep">Save again</button></template>
-      <template v-else>{{ saving ? 'Saving…' : 'All changes are saved.' }}</template>
-    </p>
-  </div>
+    <BaseAmount v-model="tilt" label="Straighten" middle :min="-TILT" :max="TILT" :step="0.5" :reset="0" :text="`${tilt.toFixed(1)}°`" />
+    <BaseGroup label="Shape">
+      <BaseChoice label="Shape" :cols="3" :options="SHAPES.map(([value, label]) => ({ value, label }))" :model-value="shape" @pick="pick" />
+      <BaseChoice v-if="sided" label="Upright or wide" :options="[{ value: true, label: 'Upright' }, { value: false, label: 'Wide' }]" :model-value="upright" @pick="stand" />
+    </BaseGroup>
+    <EditorFoot><UButton :icon="RestoreIcon" label="Back to the whole photo" variant="ghost" :disabled="whole" @click="reset" /></EditorFoot>
+  </EditorSide>
 </template>

@@ -19,5 +19,9 @@ async function left() {
 </script>
 
 <template>
-  <input v-model="text" type="text" class="name" spellcheck="false" maxlength="80" @focus="typing = true" @blur="left" @keydown.enter="($event.target as HTMLElement).blur()" />
+  <input
+    v-model="text" type="text" spellcheck="false" maxlength="80"
+    class="min-w-0 rounded-md bg-transparent px-1.5 py-1 font-semibold text-ellipsis transition-colors hover:bg-raised focus:bg-raised"
+    @focus="typing = true" @blur="left" @keydown.enter="($event.target as HTMLElement).blur()"
+  />
 </template>

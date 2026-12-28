@@ -1,15 +1,15 @@
 import {
   IconAdjustmentsHorizontal, IconArrowBackUp, IconArrowForwardUp, IconArrowLeft, IconArrowsHorizontal, IconArrowsJoin, IconArrowsMove, IconArrowsSplit,
-  IconArrowUpRight, IconBandage, IconBrush, IconCheck, IconChecks, IconChevronLeft, IconChevronRight, IconCopy, IconCrop, IconDots, IconDownload, IconEraser,
-  IconEyeOff, IconFileZip, IconFlipHorizontal, IconFlipVertical, IconFocus2, IconFolderOpen, IconFolderPlus, IconFolderSymlink, IconGauge, IconHighlight,
-  IconLasso, IconLayoutGrid, IconLine, IconMinus, IconOval, IconPaint, IconPencil, IconPhoto, IconPhotoPlus, IconPlus, IconPointer, IconRefresh, IconRestore,
-  IconRotate, IconRotateClockwise, IconRuler2, IconScissors, IconSparkles, IconSquare, IconSticker, IconSun, IconTextPlus, IconTextSize, IconTrash,
+  IconArrowUpRight, IconBandage, IconBrush, IconCheck, IconChecks, IconChevronDown, IconChevronLeft, IconChevronRight, IconCopy, IconCrop, IconDots, IconDownload, IconEraser,
+  IconEyeOff, IconFileZip, IconFlipHorizontal, IconFlipVertical, IconFocus2, IconFolderOpen, IconFolderPlus, IconFolders, IconFolderSymlink, IconDeviceDesktop, IconGauge, IconHighlight,
+  IconLasso, IconLayoutGrid, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLine, IconMenu2, IconMinus, IconMoon, IconOval, IconPaint, IconPalette, IconPencil, IconPhoto, IconPhotoPlus, IconPlus, IconPointer, IconRefresh, IconRestore,
+  IconRotate, IconRotateClockwise, IconRuler2, IconScissors, IconSettings, IconSparkles, IconSquare, IconSticker, IconSun, IconTextPlus, IconTextSize, IconTrash,
   IconVector, IconWand, IconX, IconZoomScan,
 } from '@tabler/icons-vue'
 import { h, type Component, type FunctionalComponent } from 'vue'
 
 // Every icon of the page, by what it stands for: the same thing looks the same everywhere. There is always a
-// word next to it, or an aria-label on its button, so screen readers skip it. How large and thick is in style.css.
+// word next to it, or an aria-label on its button, so screen readers skip it. How large and thick is in assets/css/main.css.
 // modules/icons.ts makes them components.
 
 const icon = (from: Component): FunctionalComponent => () => h(from, { 'aria-hidden': 'true' })
@@ -17,6 +17,7 @@ const icon = (from: Component): FunctionalComponent => () => h(from, { 'aria-hid
 export const BackIcon = icon(IconArrowLeft)
 export const PreviousIcon = icon(IconChevronLeft)
 export const NextIcon = icon(IconChevronRight)
+export const DownIcon = icon(IconChevronDown)
 export const MoreIcon = icon(IconDots)
 export const CloseIcon = icon(IconX)
 export const DoneIcon = icon(IconCheck)
@@ -40,6 +41,15 @@ export const NewProjectIcon = icon(IconFolderPlus)
 export const BackupIcon = icon(IconFileZip)
 export const OpenIcon = icon(IconFolderOpen)
 export const CutLineIcon = icon(IconVector)
+export const ProjectsIcon = icon(IconFolders)
+export const MenuIcon = icon(IconMenu2)
+export const FoldIcon = icon(IconLayoutSidebarLeftCollapse)
+export const UnfoldIcon = icon(IconLayoutSidebarLeftExpand)
+export const AppIcon = icon(IconSettings)
+export const ColoursIcon = icon(IconPalette)
+export const SunIcon = icon(IconSun)
+export const MoonIcon = icon(IconMoon)
+export const DeviceIcon = icon(IconDeviceDesktop)
 export const SettingsIcon = icon(IconAdjustmentsHorizontal)
 export const SpeedIcon = icon(IconGauge)
 

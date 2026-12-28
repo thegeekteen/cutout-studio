@@ -15,16 +15,17 @@ function picked(e: Event) {
 </script>
 
 <template>
-  <section class="backup" aria-label="Backup">
+  <div class="grid gap-4">
     <p>
       Your projects are kept in this browser, on this device only.
       <template v-if="state.projects?.length">Save a backup now and then: they are gone when you clear the data of this site.</template>
-      <template v-if="room && room.used > 1e7"> In use: {{ size(room.used) }}, models included.</template>
     </p>
-    <div class="row">
-      <button v-if="state.projects?.length" type="button" class="btn" :disabled="!!making.length" @click="get(api.saveBackup)"><BackupIcon />Save a backup</button>
-      <button type="button" class="btn" :disabled="opening !== null" @click="zip?.click()"><OpenIcon />{{ opening === null ? 'Open a backup' : `Opening… ${Math.round(opening * 100)} %` }}</button>
+    <p v-if="room && room.used > 1e7" class="text-soft">In use: {{ size(room.used) }}, models included.</p>
+    <div class="flex flex-wrap gap-2">
+      <UButton v-if="state.projects?.length" :icon="BackupIcon" label="Save a backup" :disabled="!!making.length" @click="get(api.saveBackup)" />
+      <UButton :icon="OpenIcon" :label="opening === null ? 'Open a backup' : `Opening… ${Math.round(opening * 100)} %`" :disabled="opening !== null" @click="zip?.click()" />
     </div>
+    <p class="text-[13px] text-soft">Opening a backup never replaces what is there.</p>
     <input ref="zip" type="file" accept=".zip,application/zip" hidden @change="picked" />
-  </section>
+  </div>
 </template>

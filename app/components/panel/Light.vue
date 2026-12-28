@@ -42,27 +42,23 @@ watch(() => props.sample, async (p) => {
 </script>
 
 <template>
-  <div class="settings light">
-    <button type="button" class="btn" :disabled="busy" @click="byItself"><AutoIcon />{{ busy ? 'Looking…' : 'Improve automatically' }}</button>
-    <fieldset>
-      <legend>Look <BaseMixed v-if="mine.look === undefined" /></legend>
-      <div class="looks" :class="{ bare: !sample }">
-        <button v-for="(name, look) in NAMES" :key="look" type="button" :aria-pressed="mine.look === look" @click="set({ look })">
-          <canvas v-if="sample" ref="chips" aria-hidden="true" /><span>{{ name }}</span>
+  <div class="grid gap-5">
+    <UButton :icon="AutoIcon" :label="busy ? 'Looking…' : 'Improve automatically'" :disabled="busy" @click="byItself" />
+    <BaseGroup label="Look" :mixed="mine.look === undefined">
+      <div class="grid grid-cols-4 gap-1.5">
+        <button
+          v-for="(name, look) in NAMES" :key="look" type="button" :aria-pressed="mine.look === look"
+          class="grid min-w-0 content-center justify-items-center gap-1 rounded-[10px] border-2 p-1 text-[12.5px]/4 transition-colors"
+          :class="[mine.look === look ? 'border-accent bg-accent/10' : sample ? 'border-transparent hover:bg-raised' : 'border-line hover:bg-raised', { 'min-h-10': !sample }]" @click="set({ look })"
+        >
+          <canvas v-if="sample" ref="chips" class="h-[52px] w-full rounded-md object-cover" aria-hidden="true" /><span>{{ name }}</span>
         </button>
       </div>
-    </fieldset>
-    <label v-for="(name, k) in MAIN" :key="k" class="slider">
-      <span>{{ name }}</span><output>{{ says(mine[k]) }}</output>
-      <input :value="mine[k] ?? 0" type="range" min="-100" max="100" @input="set({ [k]: +($event.target as HTMLInputElement).value }, 200)" @dblclick="set({ [k]: 0 })" />
-    </label>
-    <details class="more">
-      <summary>More</summary>
-      <label v-for="(name, k) in MORE" :key="k" class="slider">
-        <span>{{ name }}</span><output>{{ says(mine[k]) }}</output>
-        <input :value="mine[k] ?? 0" type="range" :min="k === 'edges' ? 0 : -100" max="100" @input="set({ [k]: +($event.target as HTMLInputElement).value }, 200)" @dblclick="set({ [k]: 0 })" />
-      </label>
-    </details>
-    <button type="button" class="btn quiet" :disabled="same" @click="set({ ...NO_LIGHT })"><RestoreIcon />Undo all light changes</button>
+    </BaseGroup>
+    <BaseAmount v-for="(name, k) in MAIN" :key="k" :label="name" middle :min="-100" :reset="0" :model-value="mine[k]" :text="says(mine[k])" @update:model-value="(v) => set({ [k]: v }, 200)" />
+    <BaseFold label="More">
+      <BaseAmount v-for="(name, k) in MORE" :key="k" :label="name" :middle="k !== 'edges'" :min="k === 'edges' ? 0 : -100" :start="0" :reset="0" :model-value="mine[k]" :text="says(mine[k])" @update:model-value="(v) => set({ [k]: v }, 200)" />
+    </BaseFold>
+    <UButton :icon="RestoreIcon" label="Undo all light changes" variant="ghost" :disabled="same" @click="set({ ...NO_LIGHT })" />
   </div>
 </template>

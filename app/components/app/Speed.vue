@@ -1,37 +1,25 @@
 <script setup lang="ts">
 const { choose, state } = useStudio()
-const { doAgain } = usePictures()
-
-const props = defineProps<{ selected: Picture[]; open: boolean }>()
-const open = props.open // only from the start; after that it is up to the user
-
 const h = computed(() => state.health)
 const o = computed(() => state.options)
 const slow = computed(() => h.value?.device === 'cpu')
-const finished = computed(() => props.selected.filter((p) => p.status === 'ready' || p.status === 'failed'))
 </script>
 
 <template>
-  <details v-if="h && o" class="models" :open="open">
-    <summary><SpeedIcon />Speed and quality</summary>
-    <p class="hint">{{ slow ? 'No usable graphics card was found, so the processor does the work. That is slower.' : h.card ? `Using the graphics card (${h.card}).` : 'Using the graphics card.' }}</p>
-    <fieldset>
-      <legend>Enlarging</legend>
-      <div class="seg">
-        <button type="button" :aria-pressed="slow || o.enlarger === 'small'" @click="choose({ enlarger: 'small' })">Fast</button>
-        <button type="button" :aria-pressed="!slow && o.enlarger === 'heavy'" :disabled="slow" @click="choose({ enlarger: 'heavy' })">Best quality</button>
-      </div>
-      <p class="hint">{{ slow ? 'Best quality needs a graphics card.' : 'Best quality takes about ten times as long.' }}</p>
-    </fieldset>
-    <fieldset>
-      <legend>Removing the background</legend>
-      <div class="seg">
-        <button type="button" :aria-pressed="o.background === 'precise'" @click="choose({ background: 'precise' })">Precise</button>
-        <button type="button" :aria-pressed="o.background === 'light'" @click="choose({ background: 'light' })">Light</button>
-      </div>
-      <p class="hint">Light needs half the memory, for phones and older computers. It makes more mistakes.</p>
-    </fieldset>
-    <p class="hint">This counts for pictures from now on.</p>
-    <button v-if="finished.length" type="button" class="btn" @click="doAgain(finished)"><AgainIcon />Do <span class="cut">{{ finished.length === 1 ? finished[0]!.name : `the ${finished.length} selected` }}</span> again</button>
-  </details>
+  <div v-if="h && o" class="grid gap-6">
+    <p class="text-soft">{{ slow ? 'No usable graphics card was found, so the processor does the work. That is slower.' : h.card ? `Using the graphics card (${h.card}).` : 'Using the graphics card.' }}</p>
+    <BaseGroup label="Enlarging">
+      <BaseChoice
+        label="Enlarging" :options="[{ value: 'small', label: 'Fast' }, { value: 'heavy', label: 'Best quality', disabled: slow }]" :model-value="slow ? 'small' : o.enlarger"
+        @pick="(enlarger) => choose({ enlarger: enlarger as Options['enlarger'] })"
+      />
+      <p class="text-[13px] text-soft">{{ slow ? 'Best quality needs a graphics card.' : 'Best quality takes about ten times as long.' }}</p>
+    </BaseGroup>
+    <BaseGroup label="Removing the background">
+      <BaseChoice label="Removing the background" :options="choices({ precise: 'Precise', light: 'Light' })" :model-value="o.background" @pick="(background) => choose({ background })" />
+      <p class="text-[13px] text-soft">Light needs half the memory, for phones and older computers. It makes more mistakes.</p>
+    </BaseGroup>
+    <p class="text-[13px] text-soft">This counts for pictures from now on. To use it for finished ones, tick them in a project and choose “Do again”.</p>
+  </div>
+  <p v-else class="text-soft">Starting…</p>
 </template>

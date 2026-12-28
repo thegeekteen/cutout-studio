@@ -36,7 +36,11 @@ function askPages(pdf: Pdf, kind: Kind) {
   return new Promise<PageChoice | undefined>((done) => (settlePages = done))
 }
 
+/** The settings of the app are open at this part of them. */
+export type AppPart = 'look' | 'speed' | 'files' | 'backup'
+const settings = ref<AppPart | null>(null)
+
 const all = {
-  question, ask, answer, naming, moving, picking, answerPages, askPages,
+  settings, question, ask, answer, naming, moving, picking, answerPages, askPages,
 }
 export const useDialogs = () => all

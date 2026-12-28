@@ -9,7 +9,7 @@ const emit = defineEmits<{ change: [Partial<PhotoSettings>, string[]] }>()
 const { mine, set, flush } = usePanel<PhotoSettings>(props, (s, ids) => emit('change', s, ids))
 defineExpose({ flush })
 
-const QUALITY = { 1: 'Original', 2: '2× larger', 4: '4× larger' }
+const QUALITY: Choice<1 | 2 | 4>[] = [{ value: 1, label: 'Original' }, { value: 2, label: '2× larger' }, { value: 4, label: '4× larger' }]
 const ALL = { keep: 'Keep', remove: 'Remove', color: 'Colour', blur: 'Blur', picture: 'Picture' } as const
 const { picture: _, ...PLAIN } = ALL // a picture is put behind a photo, so there has to be one
 const BACKGROUND: Partial<typeof ALL> = props.fresh ? PLAIN : ALL
@@ -39,61 +39,44 @@ function picked(e: Event) {
 </script>
 
 <template>
-  <div class="settings">
-    <fieldset>
-      <legend>Quality <BaseMixed v-if="mine.quality === undefined" /></legend>
-      <div class="seg">
-        <button v-for="(label, q) in QUALITY" :key="q" type="button" :aria-pressed="mine.quality === +q" @click="set({ quality: +q as 1 | 2 | 4 })">{{ label }}</button>
-      </div>
-      <p v-if="mine.quality !== 1 && growth === 1" class="hint">This photo is very large already, so it stays as it is.</p>
-      <p v-else-if="growth && mine.quality && mine.quality !== 1 && growth < mine.quality" class="hint">Sharpens. This photo is large already, so it only gets {{ growth }}× larger.</p>
-      <p v-else-if="mine.quality !== 1" class="hint">
-        Sharpens and enlarges. Fine detail is guessed, so check faces and small text.
-        <template v-if="state.health?.device === 'cpu'"> Large photos can take many minutes.</template>
+  <div class="grid gap-6">
+    <BaseGroup label="Quality" :mixed="mine.quality === undefined">
+      <BaseChoice label="Quality" :options="QUALITY" :model-value="mine.quality" @pick="(quality) => set({ quality })" />
+      <p class="-mt-0.5 text-[13px] text-soft">
+        <template v-if="mine.quality !== 1 && growth === 1">This photo is very large already, so it stays as it is.</template>
+        <template v-else-if="growth && mine.quality && mine.quality !== 1 && growth < mine.quality">Sharpens. This photo is large already, so it only gets {{ growth }}× larger.</template>
+        <template v-else-if="mine.quality !== 1">
+          Sharpens and enlarges. Fine detail is guessed, so check faces and small text.
+          <template v-if="state.health?.device === 'cpu'"> Large photos can take many minutes.</template>
+        </template>
+        <template v-else>As it came. 2× or 4× makes it sharper and larger.</template>
       </p>
-      <p v-else class="hint">As it came. 2× or 4× makes it sharper and larger.</p>
-    </fieldset>
-    <fieldset>
-      <legend>Background <BaseMixed v-if="mine.background === undefined" /></legend>
-      <div class="seg" :class="{ shapes: !fresh }">
-        <button v-for="(label, b) in BACKGROUND" :key="b" type="button" :aria-pressed="mine.background === b" @click="pick(b)">{{ label }}</button>
-      </div>
+    </BaseGroup>
+    <BaseGroup label="Background" :mixed="mine.background === undefined">
+      <BaseChoice label="Background" :cols="fresh ? 4 : 3" :options="choices(BACKGROUND)" :model-value="mine.background" @pick="pick" />
       <BaseColourPick v-if="mine.background === 'color'" :color="mine.color" @pick="(color, wait) => set({ color }, wait)" />
-      <label v-if="mine.background === 'blur'" class="slider">
-        <span>How much</span><output>{{ mine.blur ?? 'Mixed' }}</output>
-        <input :value="mine.blur ?? 40" type="range" min="1" max="100" @input="set({ blur: +($event.target as HTMLInputElement).value }, 250)" />
-      </label>
-      <button v-if="mine.background === 'picture'" type="button" class="btn" @click="picker?.click()">Choose another picture</button>
+      <BaseAmount v-if="mine.background === 'blur'" label="How much" :model-value="mine.blur" :min="1" :start="40" @update:model-value="(blur) => set({ blur }, 250)" />
+      <UButton v-if="mine.background === 'picture'" label="Choose another picture" @click="picker?.click()" />
       <input ref="picker" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="picked" />
-    </fieldset>
-    <details class="more" :open="open.border">
-      <summary>Border and corners</summary>
-      <label class="slider">
-        <span>Border</span><output>{{ mine.border === undefined ? 'Mixed' : mine.border ? `${mine.border} %` : 'None' }}</output>
-        <input :value="mine.border ?? 0" type="range" min="0" max="20" step="0.5" @input="set({ border: +($event.target as HTMLInputElement).value }, 250)" />
-      </label>
-      <BaseColourPick v-if="mine.border !== 0" :color="mine.border_color" @pick="(border_color, wait) => set({ border_color }, wait)" />
-      <label class="slider">
-        <span>Round corners</span><output>{{ mine.round === undefined ? 'Mixed' : mine.round || 'None' }}</output>
-        <input :value="mine.round ?? 0" type="range" min="0" max="100" @input="set({ round: +($event.target as HTMLInputElement).value }, 250)" />
-      </label>
-      <p v-if="mine.round === 100" class="hint">A square photo becomes a circle. The tab Crop makes it square.</p>
-    </details>
-    <details class="more" :open="open.file">
-      <summary>Download as</summary>
-      <div class="seg">
-        <button v-for="(label, f) in FORMAT" :key="f" type="button" :aria-pressed="mine.format === f" @click="set({ format: f })">{{ label }}</button>
-      </div>
-      <p v-if="mine.format === 'auto'" class="hint">PNG when a part is see-through, otherwise JPG.</p>
-      <p v-else-if="mine.format === 'jpg'" class="hint">See-through parts become white.</p>
-      <div class="row">
-        <label class="grow">
-          <span>Longest side <BaseMixed v-if="mine.size_px === undefined" /></span>
-          <span class="row"><input v-model="long" type="text" inputmode="numeric" placeholder="Full" :aria-invalid="wrong" @input="limit" /> px</span>
+    </BaseGroup>
+    <div class="border-b border-line">
+      <BaseFold label="Border and corners" :open="open.border">
+        <BaseAmount label="Border" :model-value="mine.border" :text="mine.border ? `${mine.border} %` : 'None'" :max="20" :step="0.5" :start="0" :reset="0" @update:model-value="(border) => set({ border }, 250)" />
+        <BaseColourPick v-if="mine.border !== 0" label="Border colour" :color="mine.border_color" @pick="(border_color, wait) => set({ border_color }, wait)" />
+        <BaseAmount label="Round corners" :model-value="mine.round" :text="mine.round ? String(mine.round) : 'None'" :start="0" :reset="0" @update:model-value="(round) => set({ round }, 250)" />
+        <p v-if="mine.round === 100" class="text-[13px] text-soft">A square photo becomes a circle. The tab Crop makes it square.</p>
+      </BaseFold>
+      <BaseFold label="Download as" :open="open.file">
+        <BaseChoice label="Download as" :options="choices(FORMAT)" :model-value="mine.format" @pick="(format) => set({ format })" />
+        <p v-if="mine.format === 'auto'" class="text-[13px] text-soft">PNG when a part is see-through, otherwise JPG.</p>
+        <p v-else-if="mine.format === 'jpg'" class="text-[13px] text-soft">See-through parts become white.</p>
+        <label class="flex items-center gap-2.5">
+          <span class="flex-1">Longest side <BaseMixed v-if="mine.size_px === undefined" /></span>
+          <UInput class="w-20" inputmode="numeric" :model-value="long" placeholder="Full" :aria-invalid="wrong" :color="wrong ? 'error' : undefined" :highlight="wrong" @update:model-value="(v) => { long = String(v); limit() }" /> px
         </label>
-      </div>
-      <p v-if="wrong" class="hint bad">A whole number from 16 to 20000, or nothing for the full size.</p>
-      <p v-else class="hint">Makes it smaller, for example 1080 for Instagram. To make it larger, use Quality.</p>
-    </details>
+        <p v-if="wrong" class="text-[13px] text-warn" role="alert">A whole number from 16 to 20000, or nothing for the full size.</p>
+        <p v-else class="text-[13px] text-soft">Makes it smaller, for example 1080 for Instagram. To make it larger, use Quality.</p>
+      </BaseFold>
+    </div>
   </div>
 </template>
