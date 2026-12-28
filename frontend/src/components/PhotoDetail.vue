@@ -6,14 +6,16 @@ import { change, get, growth, makeSticker, pixels, question, remove, retry, step
 import BrushEditor from './BrushEditor.vue'
 import CompareStage from './CompareStage.vue'
 import PhotoPanel from './PhotoPanel.vue'
+import TouchEditor from './TouchEditor.vue'
 
 const props = defineProps<{ picture: Photo; many: boolean }>()
 const emit = defineEmits<{ close: []; step: [number]; sticker: [] }>()
 
 const p = computed(() => props.picture)
-const tab = ref<'look' | 'fix'>('look')
+const tab = ref<'look' | 'touch' | 'fix'>('look')
 const canFix = computed(() => p.value.editor_width !== null)
-watch(canFix, (can) => { if (!can) tab.value = 'look' })
+const ready = computed(() => p.value.status === 'ready')
+watch([canFix, ready], ([can, r]) => { if (!r || (!can && tab.value === 'fix')) tab.value = 'look' })
 const dialog = useTemplateRef('dialog')
 
 // while the models work on a change, the last result stays on screen
@@ -55,6 +57,7 @@ async function away() {
 
     <div class="seg tabs" role="tablist">
       <button type="button" role="tab" :aria-selected="tab === 'look'" :aria-pressed="tab === 'look'" @click="tab = 'look'">Settings</button>
+      <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="tab = 'touch'">Touch up</button>
       <button
         type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!canFix"
         :title="canFix ? undefined : 'For when the background is removed'" @click="tab = 'fix'"
@@ -63,7 +66,8 @@ async function away() {
       </button>
     </div>
 
-    <BrushEditor v-if="tab === 'fix'" :picture="p" />
+    <TouchEditor v-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
+    <BrushEditor v-else-if="tab === 'fix'" :picture="p" />
     <template v-else>
       <CompareStage :before="image(p, 'before')" :after="after" :size="p.output" :working="working" :progress="p.progress" />
       <div class="side">

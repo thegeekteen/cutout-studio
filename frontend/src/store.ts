@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { api, image, sheetImage, type Box, type Change, type Health, type Kind, type Listing, type Options, type Photo, type Picture, type Project, type SheetBrief, type Sticker } from './api'
+import { api, image, sheetImage, type Box, type Change, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Sticker } from './api'
 
 export const state = reactive({
   projects: null as Project[] | null,
@@ -187,6 +187,13 @@ export const change = (id: string, s: Change) => gather(id, s, (c) => api.change
 export const rename = (id: string, name: string) => edit(() => api.change(id, { name }), put)
 export const nothingMissing = (id: string) => edit(() => api.change(id, { nothing_missing: true }), put)
 export const notMissing = (id: string, box: Box) => edit(() => api.change(id, { not_missing: [...box] }), put)
+/** Puts filled spots into a picture, or without any puts back how it came. Everything is then made again. */
+export async function touch(id: string, patches: Patch[] | null): Promise<boolean> {
+  let ok = false
+  await edit(() => api.touch(id, patches), (p) => { put(p); ok = true })
+  poll()
+  return ok
+}
 export const retry = (id: string) => edit(() => api.retry(id), put)
 
 /** The settings of one picture for all others of its kind. */

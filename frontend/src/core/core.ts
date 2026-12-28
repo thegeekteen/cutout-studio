@@ -1,6 +1,6 @@
 import type { Box, Change, Health, Kind, Listing, Mark, Patch, Picture as Public, Project as PublicProject, Sections, Settings, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
 import * as backup from './backup'
-import { type Files, Refused } from './files'
+import { bytes, type Files, Refused } from './files'
 import { DPI } from './imaging'
 import type { LIMITS, Pool } from './jobs'
 import type { Pixels, Plane } from './pixels'
@@ -222,7 +222,7 @@ export class Core {
     }
     const b = await this.files.read(`pictures/${this.studio.get(id).id}/${file}`)
     if (!b) throw new Refused('That picture is gone.')
-    return b
+    return new Blob([await bytes(b)], { type: 'image/png' }) // a copy: a file cannot be shown any more once it is written again
   }
 
   // ---------- sheets ----------

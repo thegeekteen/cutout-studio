@@ -1,25 +1,35 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { api, image, type Sticker } from '../api'
 import { busyField, useCover } from '../dialog'
-import { change, get, question, remove, sizeText, unit, useForAll, warnings } from '../store'
+import { change, get, question, remove, retry, sizeText, steps, unit, useForAll, warnings } from '../store'
 import BrushEditor from './BrushEditor.vue'
 import Pic from './Pic.vue'
 import SettingsPanel from './SettingsPanel.vue'
 import SplitEditor from './SplitEditor.vue'
+import TouchEditor from './TouchEditor.vue'
 
 const props = defineProps<{ picture: Sticker; many: boolean }>()
 const emit = defineEmits<{ close: []; step: [number]; split: [] }>()
 
 const p = computed(() => props.picture)
-const tab = ref<'sticker' | 'fix' | 'split'>('sticker')
+const tab = ref<'sticker' | 'touch' | 'fix' | 'split'>('sticker')
 const stage = useTemplateRef('stage')
 const room = ref({ w: 600, h: 600 })
 const dialog = useTemplateRef('dialog')
 
+// while it is made again, the last result stays on screen
+const ready = computed(() => p.value.status === 'ready')
+watch(ready, (r) => { if (!r) tab.value = 'sticker' })
+const shown = ref({ src: image(p.value, 'thumb'), w: 5, h: (5 * p.value.input[1]) / p.value.input[0] })
+watch(p, (q) => {
+  if (q.status === 'ready') shown.value = { src: image(q, 'preview'), w: q.width_in ?? 0, h: q.height_in ?? 0 }
+}, { immediate: true, deep: true })
+const working = computed(() => (ready.value || p.value.status === 'failed' ? '' : p.value.step ? steps[p.value.step] : 'Waiting'))
+
 // the mat's squares are real: one inch (or cm) at the sticker's finished size
 const perInch = computed(() => {
-  const w = p.value.width_in ?? 5, h = p.value.height_in ?? 5
+  const { w, h } = shown.value
   return Math.min((room.value.w * 0.88) / w, (room.value.h * 0.88) / h)
 })
 const square = computed(() => (unit.value === 'in' ? perInch.value : perInch.value / 2.54))
@@ -51,26 +61,33 @@ async function away() {
         <button type="button" class="btn quiet" aria-label="Previous picture" @click="$emit('step', -1)">‹</button>
         <button type="button" class="btn quiet" aria-label="Next picture" @click="$emit('step', 1)">›</button>
       </template>
-      <button type="button" class="btn main" @click="get(() => api.download(p.id))">Download</button>
+      <button type="button" class="btn main" :disabled="!ready" @click="get(() => api.download(p.id))">Download</button>
     </header>
 
     <div class="seg tabs" role="tablist">
-      <button type="button" role="tab" :aria-selected="tab === 'sticker'" :aria-pressed="tab === 'sticker'" @click="tab = 'sticker'">Size and outline</button>
-      <button type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" @click="tab = 'fix'">
+      <button type="button" role="tab" :aria-selected="tab === 'sticker'" :aria-pressed="tab === 'sticker'" @click="tab = 'sticker'">Size</button>
+      <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="tab = 'touch'">Touch up</button>
+      <button type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!ready" @click="tab = 'fix'">
         Fix the cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
       </button>
-      <button type="button" role="tab" :aria-selected="tab === 'split'" :aria-pressed="tab === 'split'" @click="tab = 'split'">Split</button>
+      <button type="button" role="tab" :aria-selected="tab === 'split'" :aria-pressed="tab === 'split'" :disabled="!ready" @click="tab = 'split'">Split</button>
     </div>
 
     <div v-show="tab === 'sticker'" ref="stage" class="stage mat ruled" :style="{ '--square': `${square}px` }">
       <Pic
-        :src="image(p, 'preview')" :alt="`Finished sticker of ${p.name}`"
-        :style="{ width: `${(p.width_in ?? 0) * perInch}px`, height: `${(p.height_in ?? 0) * perInch}px` }"
+        :src="shown.src" :alt="`Finished sticker of ${p.name}`"
+        :style="{ width: `${shown.w * perInch}px`, height: `${shown.h * perInch}px` }"
       />
+      <div v-if="working" class="working" role="status"><span>{{ working }}</span><progress :value="p.progress" :aria-label="working" /></div>
       <span class="scale">1 square = 1 {{ unit }}</span>
     </div>
     <div v-show="tab === 'sticker'" class="side">
-      <div class="result">
+      <div v-if="!ready" class="result">
+        <strong>{{ working ? 'Making it again' : 'That did not work' }}</strong>
+        <span v-if="working" class="hint">Your settings and brush work stay.</span>
+        <span v-else class="hint bad">{{ p.error }} <button type="button" class="link" @click="retry(p.id)">Try again</button></span>
+      </div>
+      <div v-else class="result">
         <strong>{{ sizeText(p) }}</strong>
         <span class="hint">Type this size in Design Space.</span>
         <p v-for="w in warnings(p)" :key="w" class="tag warn">{{ w }}</p>
@@ -82,11 +99,12 @@ async function away() {
       <SettingsPanel :settings="[p.settings]" :ids="[p.id]" @change="(s, ids) => change(ids[0]!, s)" />
       <div class="foot">
         <button v-if="many" type="button" class="btn" @click="useForAll(p)">Use these for all stickers</button>
-        <button type="button" class="btn" @click="get(() => api.cutLine(p.id))">Download the cut line (SVG)</button>
+        <button type="button" class="btn" :disabled="!ready" @click="get(() => api.cutLine(p.id))">Download the cut line (SVG)</button>
         <button type="button" class="btn quiet" @click="away">Remove</button>
       </div>
     </div>
 
+    <TouchEditor v-if="tab === 'touch'" :picture="p" @done="tab = 'sticker'" />
     <BrushEditor v-if="tab === 'fix'" :picture="p" />
     <SplitEditor v-if="tab === 'split'" :picture="p" @done="$emit('split')" @fix="tab = 'fix'" />
   </section>

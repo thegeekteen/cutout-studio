@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { Refused } from '../src/core/files'
-import { boxOf, groups, heal, healMarks, holeOf } from '../src/core/heal'
-import { cover } from '../src/core/imaging'
-import { around, blank, type Pixels, plane } from '../src/core/pixels'
-import { marksIn, marksLike, STEP } from '../src/core/spots'
+import { boxOf, groups, heal, healMarks, holeOf, markOf, moved } from '../src/core/heal'
+import { blank, crop, type Pixels } from '../src/core/pixels'
+import { around, marksIn, marksLike, STEP } from '../src/core/spots'
 import type { Mark } from '../src/types'
 
 // Touching up: filling small holes, and finding small marks.
@@ -21,14 +20,8 @@ const grainy = (by: number, w = W, h = H) => make(() => {
   const v = 110 + (random() - 0.5) * 2 * by
   return [v, v + 10, v + 25]
 }, w, h)
-const dab = (x: number, y: number, r: number, to = [x, y], w = W, h = H): Mark => {
-  const all = plane(w, h)
-  cover(w, h, { mode: 'erase', smart: false, radius: r, points: [[x, y], to as [number, number]] }, 1, (i, m) => { all.d[i] = m * 255 })
-  const box = around(all)!
-  const d = new Uint8Array((box[2] - box[0]) * (box[3] - box[1]))
-  for (let j = box[1], i = 0; j < box[3]; j++) for (let k = box[0]; k < box[2]; k++, i++) d[i] = all.d[j * w + k]!
-  return { box, d }
-}
+const dab = (x: number, y: number, r: number, to = [x, y], w = W, h = H): Mark =>
+  markOf({ mode: 'erase', smart: false, radius: r, points: [[x, y], to as [number, number]] }, w, h)!
 const paint = (p: Pixels, m: Mark, c: Rgb, much = 1) => {
   const hole = holeOf([m], [0, 0, p.width, p.height])
   hole.d.forEach((v, i) => { if (v > 127) for (let e = 0; e < 3; e++) p.data[i * 4 + e] = p.data[i * 4 + e]! * (1 - much) + c[e]! * much })
@@ -95,7 +88,8 @@ describe('filling', () => {
   test('marks close together are one group, and none is used to fill another', () => {
     const marks = [dab(40, 60, 4), dab(56, 60, 4), dab(72, 60, 4)]
     expect(groups(marks, W, H).length).toBe(1)
-    expect(boxOf(marks)[0]).toBe(boxOf([marks[0]!])[0])
+    expect(boxOf(marks)[0]).toBe(marks[0]!.box[0])
+    expect(markOf({ mode: 'erase', smart: false, radius: 5, points: [[-50, 10]] }, W, H)).toBe(null)
     const far = [dab(20, 20, 3, [20, 20], 900, 100), dab(880, 80, 3, [880, 80], 900, 100)]
     expect(groups(far, 900, 100).length).toBe(2)
     const clean = make(() => [40, 90, 160])
@@ -142,6 +136,15 @@ describe('finding', () => {
     expect(last.filter(Boolean).length).toBeGreaterThan(first)
   })
 
+  test('a part of the picture is enough', () => {
+    const p = grainy(8)
+    for (const l of letters()) paint(p, l, [225, 225, 225])
+    const a = area()
+    const box = around(a.box, W, H)
+    const part = marksIn(crop(p, box), moved(a, -box[0], -box[1])).map((m) => moved(m, box[0], box[1]))
+    expect(part).toEqual(marksIn(p, a))
+  })
+
   test('nothing there is not an error', () => {
     expect(marksIn(make(() => [40, 90, 160]), area())).toEqual([])
     expect(marksLike(make(() => [40, 90, 160]), dab(80, 60, 6))).toEqual({ marks: [], all: 0 })
@@ -156,6 +159,7 @@ describe('finding', () => {
     paint(p, at(430, 180, 22), [215, 215, 215])
     paint(p, at(150, 220, 4), [200, 20, 20])
     const found = marksLike(p, at(50, 50, 7))
+    expect(marksLike(p, at(54, 46, 24)).marks.length).toBe(6) // a brush much larger than the dot
     const has = (x: number, y: number) => found.marks.some(({ box: b }) => x >= b[0] && x < b[2] && y >= b[1] && y < b[3])
     expect(grey.map(([x, y]) => has(x, y))).toEqual(grey.map(() => true))
     expect([has(430, 180), has(150, 220), found.marks.length, found.all]).toEqual([false, false, 6, 6])

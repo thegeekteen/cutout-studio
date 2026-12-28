@@ -1,5 +1,5 @@
 import type { Mark } from '../types'
-import { blank, type Box, crop, type Pixels, type Plane, plane } from './pixels'
+import { blank, type Box, crop, around as edges, type Pixels, type Plane, plane } from './pixels'
 import { resize } from './resize'
 import { distance2, grow, parts } from './shapes'
 
@@ -60,14 +60,20 @@ function asMarks(on: Plane, x: number, y: number): Mark[] {
 }
 const softEdge = (thick: number) => Math.min(Math.max(thick * 0.2, 1.5), 4)
 
+/** How much of the picture `marksIn` needs to see. */
+export const around = ([x0, y0, x1, y1]: Box, w: number, h: number): Box => {
+  const pad = Math.ceil(Math.min(x1 - x0, y1 - y0) * 0.75) + 10
+  return [Math.max(x0 - pad, 0), Math.max(y0 - pad, 0), Math.min(x1 + pad, w), Math.min(y1 + pad, h)]
+}
+
 interface Seen {
   box: Box // the part of the picture that was looked at
-  on: Plane // what differs, not grown
-  back: Pixels // the same part without small things
   part: Pixels
+  inside: Plane // the painted area in it
+  off: Pixels // how much each pixel differs from its surroundings, in the first colour
+  r: number // how far those reach
 }
-/** What differs from its surroundings in the painted area. */
-function look(p: Pixels, area: Mark, more: number): Seen | null {
+function look(p: Pixels, area: Mark): Seen {
   const [x0, y0, x1, y1] = area.box
   const [w0, h0] = [x1 - x0, y1 - y0]
   const padded = plane(w0 + 2, h0 + 2)
@@ -88,14 +94,25 @@ function look(p: Pixels, area: Mark, more: number): Seen | null {
     if (part.data[i * 4 + 3]! < 250) continue
     for (let c = 0; c < 3; c++) off.data[i * 4] = Math.max(off.data[i * 4]!, Math.abs(soft.data[i * 4 + c]! - back.data[i * 4 + c]!))
   }
+  return { box, part, inside, off, r }
+}
+
+/** What differs clearly in the painted area. */
+function differing({ part: { width: w, height: h }, inside, off, r }: Seen, more: number): Plane | null {
   const grain = without(off, r, 1).data
+  // next to clear marks, faint ones are most likely a part of the picture
+  const counts = new Int32Array(256)
+  for (let i = 0; i < w * h; i++) if (inside.d[i]) counts[off.data[i * 4]!]!++
+  let peak = 255
+  for (let n = counts[255]!; peak && n < 8; n += counts[--peak]!);
+
   const on = plane(w, h)
   let any = false
   // every step adds to the ones before: a letter that runs into its surroundings at one step was found at an earlier one
   for (let step = 0; step <= more; step += STEP) {
-    const least = (i: number) => Math.max(FLOOR * 2, grain[i * 4]! * 3) / factor(step, 3)
+    const least = (i: number) => Math.max(FLOOR * 2, grain[i * 4]! * 3, peak * 0.3) / factor(step, 3)
     const maybe = plane(w, h)
-    for (let i = 0; i < maybe.d.length; i++) maybe.d[i] = +(off.data[i * 4]! > Math.max(least(i) * 0.5, FLOOR / factor(step, 1.6)))
+    for (let i = 0; i < maybe.d.length; i++) maybe.d[i] = +(off.data[i * 4]! > Math.max(least(i) * 0.65, FLOOR / factor(step, 1.6)))
     const q = parts(maybe, true)
     const [strong, within] = [new Uint8Array(q.count + 1), new Int32Array(q.count + 1)]
     for (let i = 0; i < maybe.d.length; i++) {
@@ -109,29 +126,104 @@ function look(p: Pixels, area: Mark, more: number): Seen | null {
       if (l && inside.d[i] && strong[l] && within[l]! >= 3 && within[l]! >= q.area[l]! * 0.4) any = !!(on.d[i] = 1)
     }
   }
-  return any ? { box, on, back, part } : null
+  return any ? on : null
 }
 
 /** Letters and dots inside a roughly painted area. The larger `more`, the more counts as one, 0 to 100. */
 export function marksIn(p: Pixels, area: Mark, more = 50): Mark[] {
-  const s = look(p, area, more)
-  return s ? asMarks(grow(s.on, softEdge(thickness(s.on))), s.box[0], s.box[1]).slice(0, MOST) : []
+  const s = look(p, area)
+  const on = differing(s, more)
+  return on ? asMarks(grow(on, softEdge(thickness(on))), s.box[0], s.box[1]).slice(0, MOST) : []
 }
 
 type Colour = [number, number, number]
 const far = (a: Colour, b: Colour) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 const double = (a: number, b: number) => Math.abs(Math.log2(a / b)) // 1: twice as large, or half
 
+/** The one mark that was meant: the most even patch with the sharpest edge, wherever in the painted area it is. */
+function example({ part, inside: painted, off, r }: Seen): Plane | null {
+  const k = Math.min(40 / r, 1) // enough to see its shape
+  const { width: w, height: h, data } = resize(part, [Math.max(Math.round(part.width * k), 1), Math.max(Math.round(part.height * k), 1)], 'lanczos', true)
+  const from = (x: number, y: number, W: number, H: number, w: number, h: number) => Math.min(Math.floor(((y + 0.5) * H) / h), H - 1) * W + Math.min(Math.floor(((x + 0.5) * W) / w), W - 1)
+  const inside = plane(w, h)
+  let size = 0
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) size += inside.d[i] = painted.d[from(x, y, part.width, part.height, w, h)]!
+  const deep = distance2(inside)
+  const most = Math.max(deep.reduce((a, b) => Math.max(a, b), 0), 1)
+  const least = Math.max(size * 0.015, 8)
+
+  let mark: number[] | null = null
+  let best = 0
+  const away = new Float32Array(w * h)
+  // where to begin: spread over the area, and where it differs most from its surroundings
+  const step = Math.max(Math.sqrt(size / 60), 1)
+  const starts: number[] = []
+  for (let y = step / 2; y < h; y += step) for (let x = step / 2; x < w; x += step) starts.push(Math.floor(y) * w + Math.floor(x))
+  const rest = resize(off, [w, h], 'lanczos', true).data
+  for (let n = 0; n < 12; n++) {
+    let top = -1
+    for (let i = 0; i < inside.d.length; i++) if (inside.d[i] && (top < 0 || rest[i * 4]! > rest[top * 4]!)) top = i
+    if (top < 0) break
+    starts.push(top)
+    const [x, y] = [top % w, (top / w) | 0]
+    for (let j = Math.max(y - 3, 0); j <= Math.min(y + 3, h - 1); j++) for (let i = Math.max(x - 3, 0); i <= Math.min(x + 3, w - 1); i++) rest[(j * w + i) * 4] = 0
+  }
+  for (const start of starts) {
+    if (!inside.d[start] || data[start * 4 + 3]! < 250) continue
+    const [sx, sy] = [start % w, (start / w) | 0]
+    const colour: Colour = [0, 0, 0]
+    let n = 0
+    for (let y = Math.max(sy - 1, 0); y <= Math.min(sy + 1, h - 1); y++)
+      for (let x = Math.max(sx - 1, 0); x <= Math.min(sx + 1, w - 1); x++, n++) for (let c = 0; c < 3; c++) colour[c]! += data[(y * w + x) * 4 + c]!
+    for (let i = 0; i < away.length; i++) away[i] = Math.hypot(data[i * 4]! - colour[0] / n, data[i * 4 + 1]! - colour[1] / n, data[i * 4 + 2]! - colour[2] / n)
+    const middle = 0.5 + 0.5 * Math.sqrt(deep[start]! / most) // people aim for it
+    let before = 0
+    for (let reach = 8; reach <= 160; reach *= 1.25) {
+      const seen = new Uint8Array(w * h)
+      const all = [start]
+      seen[start] = 1
+      let [sum, out] = [0, 0]
+      for (let k = 0; k < all.length; k++) {
+        const i = all[k]!, x = i % w
+        sum += away[i]!
+        out += +!inside.d[i]
+        for (const n of [x ? i - 1 : -1, x + 1 < w ? i + 1 : -1, i - w, i + w])
+          if (n >= 0 && n < seen.length && !seen[n] && away[n]! <= reach) seen[n] = 1, all.push(n)
+      }
+      if (out > all.length * 0.3) break // it has run into the picture
+      if (all.length < least || all.length === before) continue
+      before = all.length
+      let [ring, n] = [0, 0]
+      for (const i of all)
+        for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -2; dx <= 2; dx++) {
+            const [x, y] = [(i % w) + dx, ((i / w) | 0) + dy]
+            if (x < 0 || y < 0 || x >= w || y >= h || seen[y * w + x]) continue
+            seen[y * w + x] = 1
+            ring += away[y * w + x]!
+            n++
+          }
+      const [own, edge] = [sum / all.length, n ? ring / n - sum / all.length : 0]
+      if (edge < own + FLOOR * 1.5) continue
+      const score = ((edge * edge) / (own + 8)) * all.length ** 0.12 * middle
+      if (score > best) [best, mark] = [score, all]
+    }
+  }
+  if (!mark) return null
+  const small = plane(w, h)
+  for (const i of mark) small.d[i] = 1
+  const on = plane(part.width, part.height)
+  for (let y = 0, i = 0; y < on.h; y++) for (let x = 0; x < on.w; x++, i++) on.d[i] = small.d[from(x, y, w, h, on.w, on.h)]!
+  return on
+}
+
 /** Marks in the whole picture that look like the one in `sample`. Empty when there is none in it. */
 export function marksLike(p: Pixels, sample: Mark, more = 50): { marks: Mark[]; all: number } {
-  const s = look(p, sample, 50)
-  if (!s) return { marks: [], all: 0 }
-  // the largest one that was painted over
-  const q = parts(s.on, true)
-  let l = 1
-  for (let i = 2; i <= q.count; i++) if (q.area[i]! > q.area[l]!) l = i
-  const one = { ...s.on, d: Uint8Array.from(q.label, (v) => +(v === l)) }
-  const [bx0, by0, bx1, by1] = q.box.subarray(l * 4, l * 4 + 4) as unknown as Box
+  const s = look(p, sample)
+  const one = example(s)
+  if (!one) return { marks: [], all: 0 }
+  const [bx0, by0, bx1, by1] = edges(one)!
+  const painted = one.d.reduce((a, v) => a + v, 0)
   const size = Math.max(bx1 - bx0, by1 - by0)
 
   // so large that a smaller copy tells enough
@@ -144,7 +236,7 @@ export function marksLike(p: Pixels, sample: Mark, more = 50): { marks: Mark[]; 
   /** What is around each pixel, without the pixel's own mark: the average of a frame around it. */
   const [inner, outer] = [r, r * 2]
   const sums = [0, 1, 2].map((c) => summed(data, W, H, c))
-  const around1 = (x: number, y: number, c: number) => {
+  const frame = (x: number, y: number, c: number) => {
     const [a, n] = total(sums[c]!, W, H, x, y, outer)
     const [b, m] = total(sums[c]!, W, H, x, y, inner)
     return n > m ? (a - b) / (n - m) : a / n
@@ -161,7 +253,7 @@ export function marksLike(p: Pixels, sample: Mark, more = 50): { marks: Mark[]; 
       for (let c = 0; c < 3; c++) colour[c]! += s.part.data[i * 4 + c]!
     }
   for (let c = 0; c < 3; c++) colour[c]! /= n
-  const base = [0, 1, 2].map((c) => around1(mx, my, c)) as Colour
+  const base = [0, 1, 2].map((c) => frame(mx, my, c)) as Colour
   const step = colour.map((v, c) => v - base[c]!) as Colour
   const long = Math.max(far(colour, base), 1)
 
@@ -172,7 +264,7 @@ export function marksLike(p: Pixels, sample: Mark, more = 50): { marks: Mark[]; 
     for (let x = 0; x < W; x++, i++) {
       const o = i * 4
       if (data[o + 3]! < 250) continue
-      const [d0, d1, d2] = [data[o]! - around1(x, y, 0), data[o + 1]! - around1(x, y, 1), data[o + 2]! - around1(x, y, 2)]
+      const [d0, d1, d2] = [data[o]! - frame(x, y, 0), data[o + 1]! - frame(x, y, 1), data[o + 2]! - frame(x, y, 2)]
       const along = (d0 * step[0] + d1 * step[1] + d2 * step[2]) / long
       on.d[i] = +(along > least || (Math.hypot(data[o]! - colour[0], data[o + 1]! - colour[1], data[o + 2]! - colour[2]) < Math.max(long * 0.35, 20) && Math.hypot(d0, d1, d2) > FLOOR * 2))
     }
@@ -183,7 +275,7 @@ export function marksLike(p: Pixels, sample: Mark, more = 50): { marks: Mark[]; 
       const m = found.label[y * W + x]!
       if (m && found.area[m]! > mine.area) Object.assign(mine, { area: found.area[m]!, w: found.box[m * 4 + 2]! - found.box[m * 4]!, h: found.box[m * 4 + 3]! - found.box[m * 4 + 1]! })
     }
-  if (!mine.area || mine.area > q.area[l]! * k * k * 3 + 4) Object.assign(mine, { area: Math.max(q.area[l]! * k * k, 1), w: (bx1 - bx0) * k, h: (by1 - by0) * k })
+  if (!mine.area || mine.area > painted * k * k * 3 + 4) Object.assign(mine, { area: Math.max(painted * k * k, 1), w: (bx1 - bx0) * k, h: (by1 - by0) * k })
 
   const limit = 0.6 * factor(more, 1.7)
   const sum = new Float64Array((found.count + 1) * 3)
@@ -196,7 +288,7 @@ export function marksLike(p: Pixels, sample: Mark, more = 50): { marks: Mark[]; 
     if (area > mine.area * 6 || area * 6 < mine.area || Math.max(w, h) > 3 * Math.max(mine.w, mine.h)) continue
     const c = [0, 1, 2].map((e) => sum[m * 3 + e]! / area) as Colour
     const [x, y] = [(x0 + x1) >> 1, (y0 + y1) >> 1]
-    const here = c.map((v, e) => v - around1(x, y, e)) as Colour
+    const here = c.map((v, e) => v - frame(x, y, e)) as Colour
     const off = Math.hypot(Math.min(far(c, colour), far(here, step)) / Math.max(long, 40), double(area, mine.area) * 0.5, double((w * h) / area, (mine.w * mine.h) / mine.area) * 0.7, double(w / h, mine.w / mine.h) * 0.5)
     if (off <= limit) close.push({ l: m, off })
   }

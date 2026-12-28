@@ -1,5 +1,6 @@
-import type { Mark } from '../types'
+import type { Mark, Stroke } from '../types'
 import { Refused } from './files'
+import { cover } from './imaging'
 import { type Box, crop, type Pixels, type Plane, plane } from './pixels'
 import { distance2, growSquare } from './shapes'
 
@@ -286,6 +287,23 @@ export function heal(p: Pixels, hole: Plane): Pixels {
 }
 
 // ---------- marks ----------
+
+/** What a brush stroke covers, in a picture of this size. Nothing if it is all outside. */
+export function markOf(s: Stroke, w: number, h: number): Mark | null {
+  const r = s.radius + 2
+  const [xs, ys] = [s.points.map((p) => p[0]), s.points.map((p) => p[1])]
+  const [x0, y0] = [Math.max(Math.floor(Math.min(...xs) - r), 0), Math.max(Math.floor(Math.min(...ys) - r), 0)]
+  const [x1, y1] = [Math.min(Math.ceil(Math.max(...xs) + r), w), Math.min(Math.ceil(Math.max(...ys) + r), h)]
+  if (x1 <= x0 || y1 <= y0) return null
+  const d = new Uint8Array((x1 - x0) * (y1 - y0))
+  let any = false
+  cover(x1 - x0, y1 - y0, { ...s, points: s.points.map(([x, y]) => [x - x0, y - y0]) }, 1, (i, m) => {
+    d[i] = m * 255
+    any ||= m > 0
+  })
+  return any ? { box: [x0, y0, x1, y1], d } : null
+}
+export const moved = (m: Mark, x: number, y: number): Mark => ({ d: m.d, box: [m.box[0] + x, m.box[1] + y, m.box[2] + x, m.box[3] + y] })
 
 /** With enough around it to copy from. */
 export function roomFor([x0, y0, x1, y1]: Box, w: number, h: number): Box {

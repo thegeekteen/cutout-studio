@@ -25,8 +25,8 @@ const pictures = computed(() => of(view.value))
 const ready = computed(() => pictures.value.filter((p) => p.status === 'ready'))
 const unfinished = computed(() => waiting.value.filter((p) => p.kind === view.value && p.fresh))
 
-// a photo stays open while a change is being worked on
-const openable = computed(() => pictures.value.filter((p) => p.status === 'ready' || (p.kind === 'photo' && !p.fresh)))
+// a picture stays open while a change is being worked on
+const openable = computed(() => pictures.value.filter((p) => p.status === 'ready' || !p.fresh))
 const open = computed(() => openable.value.find((p) => p.id === inside.value))
 
 function step(by: number) {

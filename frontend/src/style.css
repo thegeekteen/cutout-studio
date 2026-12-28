@@ -232,7 +232,7 @@ legend { padding: 0 0 8px; color: var(--soft); font-size: 13px; font-weight: 600
 .stage.hand { cursor: grab; }
 .stage.held { cursor: grabbing; }
 
-.tabs button { padding: 0 8px; }
+.tabs button { flex: 1 1 auto; padding: 0 6px; }
 .stage.splitting { cursor: pointer; touch-action: none; }
 .stage.splitting.area { cursor: crosshair; }
 .stage.splitting.held { cursor: grabbing; }
@@ -296,6 +296,7 @@ legend { padding: 0 0 8px; color: var(--soft); font-size: 13px; font-weight: 600
 .tools button:hover { background: #ffffff0d; }
 .tools button[aria-checked='true'] { border-color: var(--yellow); background: #ffd44714; }
 .tools span { color: var(--soft); font-size: 13px; }
+.found .slider output { color: inherit; }
 
 @media (max-width: 1080px) {
   .inside .long { display: none; }
@@ -339,6 +340,7 @@ legend { padding: 0 0 8px; color: var(--soft); font-size: 13px; font-weight: 600
   .stage { grid-row: 3; }
   .side { grid-column: 1; grid-row: 4; padding: 14px 14px 24px; }
   .tools { grid-template-columns: repeat(2, 1fr); }
+  .tools.three { grid-template-columns: repeat(3, 1fr); }
   .tools button { text-align: center; padding: 10px 4px; }
   .tools span, .keys { display: none; }
   .zoom { right: 8px; bottom: 8px; }
