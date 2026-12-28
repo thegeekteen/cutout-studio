@@ -132,7 +132,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
           <span class="cut">{{ selected.length > 1 ? `${selected.length} ${view === 'photo' ? 'photos' : 'stickers'}` : selected[0]!.name }}</span>
         </summary>
         <template v-if="view === 'photo'">
-          <PhotoPanel :settings="(selected as Photo[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome('photo', ids, s)" />
+          <PhotoPanel :settings="(selected as Photo[]).map((p) => p.settings)" :back="(selected as Photo[]).every((p) => p.back)" :ids="ids" @change="(s, ids) => changeSome('photo', ids, s)" />
           <details class="more">
             <summary>Light and colour</summary>
             <LightPanel :settings="(selected as Photo[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome('photo', ids, s)" />

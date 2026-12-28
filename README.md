@@ -69,7 +69,7 @@ The size is the longest side, outline included.
 The other tab of a project, with its own list. For each photo, or for several ticked ones:
 
 - **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are.
-- **Background:** keep it, remove it, or put a colour there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. **Put back or erase parts**, also in the tab **Cutout**, is the same brush as for stickers.
+- **Background:** keep it, remove it, blur it, or put a colour or a picture of your own there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. **Put back or erase parts**, also in the tab **Cutout**, is the same brush as for stickers.
 - **Crop:** drag the frame, or choose a shape. Turn, flip and straighten are there too. It is saved as you go, and "Back to the whole photo" undoes it, also much later. A crop belongs to one photo, so "Use these for all photos" leaves it out.
 - **Light:** "Improve automatically", ready-made looks such as black and white, and sliders for brightness, contrast, colour and warmth. Hold "Hold to see before" to compare. For several ticked photos it is under "Light and colour" in the panel; each one is then improved by itself.
 - **Touch up:** see below. Touch up and Cutout always show the whole photo.

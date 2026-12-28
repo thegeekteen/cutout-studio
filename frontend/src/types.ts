@@ -23,8 +23,9 @@ export interface Light {
 
 export interface PhotoSettings extends Light {
   quality: 1 | 2 | 4 // how many times larger; 1 = as it came
-  background: 'keep' | 'remove' | 'color'
+  background: 'keep' | 'remove' | 'color' | 'blur' | 'picture'
   color: string
+  blur: number // how much, 1 to 100
 }
 
 /** What is kept of a photo. It is flipped first, then turned, then made straight around its middle. */
@@ -79,6 +80,7 @@ export interface Photo extends Any {
   kind: 'photo'
   settings: PhotoSettings
   frame: Frame | null // null = all of it
+  back: boolean // has a picture to put behind it
   whole: [number, number] // pixels at this quality, before cropping
   output: [number, number]
   see_through: boolean

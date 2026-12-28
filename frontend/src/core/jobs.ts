@@ -6,6 +6,7 @@ import { follow, framed } from './frame'
 import { heal } from './heal'
 import * as im from './imaging'
 import { auto, tone } from './light'
+import { onto } from './onto'
 import { type Asked, finished, type Part, partOf, VIEW } from './photo'
 import { alphaOf, type Box, blank, crop, over, type Pixels, type Plane, plane, type Size, where } from './pixels'
 import { encode } from './png'
@@ -250,11 +251,23 @@ export const jobs = {
     return { size, solid: where(alphaOf(out), (v) => v > 100) }
   },
 
-  look: async (files: Files, id: string, a: Asked, part: Part, most: number) => codec.view(await finished(files, id, partOf(a, part), most)),
+  look: async (files: Files, id: string, a: Asked, part: Part, most: number) => codec.view(await finished(files, id, partOf(a, part), most, part)),
 
   async photoFile(files: Files, id: string, a: Asked, seeThrough: boolean) {
     const p = await finished(files, id, a)
     return seeThrough ? encode(p) : codec.jpeg(p)
+  },
+
+  /** A picture to put behind a photo. */
+  async back(files: Files, id: string, file: Blob) {
+    if (!kindOf(await bytes(file.slice(0, 12)))) throw new Refused('Only JPG, PNG and WebP pictures work here.')
+    let p: Pixels
+    try {
+      p = within(await codec.read(file), VIEW)
+    } catch (e) {
+      throw new Refused('This is not a picture I can read (JPG, PNG or WebP).', { cause: e })
+    }
+    await files.write(at(id, 'back.jpg'), await codec.jpeg(onto(p, [255, 255, 255])))
   },
 
   /** What the light sliders should say for this photo. */

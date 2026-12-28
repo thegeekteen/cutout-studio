@@ -104,7 +104,7 @@ async function away() {
           </p>
           <p v-if="p.status === 'failed'" class="hint bad">That did not work: {{ p.error }} <button type="button" class="link" @click="retry(p.id)">Try again</button></p>
         </div>
-        <PhotoPanel :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" @change="apply" />
+        <PhotoPanel :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" :back="p.back" @change="apply" />
         <button v-if="canFix" type="button" class="btn" @click="tab = 'fix'">Put back or erase parts</button>
         <div class="foot">
           <button type="button" class="btn" :disabled="making" @click="sticker">Make a sticker of this</button>

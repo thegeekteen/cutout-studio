@@ -82,6 +82,7 @@ export const api = {
   change: (id: string, body: { settings?: Change; frame?: Frame | null; name?: string; nothing_missing?: true; not_missing?: Box }) => call<Picture>('change', [id, body]),
   changeSome: (project: string, kind: Kind, ids: string[], settings: Change) => call<Listing>('changeSome', [project, kind, ids, settings]),
   autoLight: (ids: string[]) => call<Picture[]>('autoLight', [ids]),
+  setBack: (ids: string[], from: Blob | string) => call<Picture[]>('setBack', [ids, from]),
   makeSticker: (id: string) => call<Picture>('makeSticker', [id]),
   remove: (ids: string[]) => call<void>('remove', [ids]),
   retry: (id: string) => call<Picture>('retry', [id]),
@@ -123,6 +124,7 @@ export const look = (p: Shown, most: number) => `look/${p.id}/${p.revision}/${mo
 export const uncropped = (p: Shown, most: number) => `whole/${p.id}/${p.revision}/${most}`
 /** The same without its light and what is behind it. */
 export const bare = (p: Shown, most: number) => `bare/${p.id}/${p.revision}/${most}`
+export const ground = (p: Shown, most: number) => `ground/${p.id}/${p.revision}/${most}`
 /** A finished sticker at one size, for a sheet. */
 export const stickerAt = (p: Shown, size: number) => `sticker/${p.id}/${p.revision}/${size}`
 export const sheetImage = (s: Pick<SheetBrief, 'id' | 'revision'>) => `sheet/${s.id}/${s.revision}`

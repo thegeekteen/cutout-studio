@@ -1,11 +1,12 @@
 import type { Frame, PhotoSettings } from '../types'
+import { blurred } from './blur'
 import * as codec from './codec'
 import { hex } from './colour'
 import { type Files, Refused } from './files'
 import { framed, sizeOf } from './frame'
 import { NO_LIGHT, shade, tone } from './light'
 import { onto } from './onto'
-import type { Pixels, Size } from './pixels'
+import { crop, type Pixels, type Size } from './pixels'
 import { resize } from './resize'
 
 // The finished photo: the picture itself, its light, the crop, and what is behind it. All of it is quick, so
@@ -22,16 +23,25 @@ export interface Asked {
   frame: Frame | null
 }
 
-/** For the page. `whole`: before cropping. `bare`: also without its light and what is behind it. */
-export type Part = 'look' | 'whole' | 'bare'
+/** For the page. `whole`: before cropping. `bare`: without its light and what is behind it; that is `ground`, without its light too. */
+export type Part = 'look' | 'whole' | 'bare' | 'ground'
 export function partOf(a: Asked, part: Part): Asked {
   if (part === 'whole') return { ...a, frame: null, s: { ...a.s, edges: 0 } }
+  if (part === 'ground') return { ...a, s: { ...a.s, ...NO_LIGHT } }
   if (part === 'bare') return { ...a, s: { ...a.s, ...NO_LIGHT, background: a.cut ? 'remove' : 'keep' } }
   return a
 }
 
+/** As large as it takes to fill this, and the middle of it. */
+function filling(p: Pixels, [w, h]: Size): Pixels {
+  const k = Math.max(w / p.width, h / p.height)
+  const q = resize(p, [Math.max(Math.round(p.width * k), w), Math.max(Math.round(p.height * k), h)], 'lanczos', true)
+  const [x, y] = [(q.width - w) >> 1, (q.height - h) >> 1]
+  return q.width === w && q.height === h ? q : crop(q, [x, y, x + w, y + h])
+}
+
 /** The finished photo, or one of at most this many pixels long for looking at. */
-export async function finished(files: Files, id: string, a: Asked, most = Infinity): Promise<Pixels> {
+export async function finished(files: Files, id: string, a: Asked, most = Infinity, only?: Part): Promise<Pixels> {
   const open = async (name: string) => {
     const b = await files.read(`pictures/${id}/${name}`)
     return b && codec.read(b)
@@ -47,17 +57,21 @@ export async function finished(files: Files, id: string, a: Asked, most = Infini
   const name = a.large ? 'large' : 'input'
   const quick = Number.isFinite(most) && Math.max(...size) <= VIEW ? await open(`${name}_view.png`) : null
   let out = resize(quick ?? (await there(`${name}.png`)), size, 'lanczos', true)
+  const cropped = (p: Pixels) => (frame ? framed(p, frame) : p)
+  let ground: Pixels | null = null
   if (a.cut) {
     const art = resize(await there('art.png'), size)
+    for (let i = 3; i < out.data.length; i += 4) out.data[i] = art.data[i]!
+    if (s.background === 'blur') ground = cropped(tone(blurred(out, s.blur), s)) // of the photo with its own colours
     for (let i = 0; i < out.data.length; i += 4) {
-      const v = art.data[i + 3]!
       // the edge has its own colours, without the old background; everywhere else the photo is sharper
-      if (v < 250) for (let c = 0; c < 3; c++) out.data[i + c] = art.data[i + c]!
-      out.data[i + 3] = v
+      if (art.data[i + 3]! < 250) for (let c = 0; c < 3; c++) out.data[i + c] = art.data[i + c]!
     }
   }
-  tone(out, s)
-  if (frame) out = framed(out, frame)
-  if (a.cut && s.background === 'color') onto(out, hex(s.color))
+  out = cropped(tone(out, s))
+  if (a.cut && s.background === 'picture') ground = filling(await there('back.jpg'), [out.width, out.height])
+  if (only === 'ground' && ground) return ground
+  if (ground) onto(out, ground)
+  else if (a.cut && s.background === 'color') onto(out, hex(s.color))
   return shade(out, s)
 }

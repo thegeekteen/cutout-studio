@@ -200,6 +200,11 @@ export async function setFrame(id: string, frame: Frame | null): Promise<boolean
   return ok
 }
 export const autoLight = (ids: string[]) => edit(() => api.autoLight(ids), (l) => l.forEach(put))
+/** A picture to put behind these photos. */
+export const setBack = async (ids: string[], from: File | string) => {
+  await edit(() => api.setBack(ids, from), (l) => l.forEach(put))
+  poll()
+}
 export const rename = (id: string, name: string) => edit(() => api.change(id, { name }), put)
 export const nothingMissing = (id: string) => edit(() => api.change(id, { nothing_missing: true }), put)
 export const notMissing = (id: string, box: Box) => edit(() => api.change(id, { not_missing: [...box] }), put)
@@ -219,7 +224,9 @@ export async function useForAll(p: Picture) {
     title: `Use these settings for all ${all.length} ${p.kind}s?`, text: `This replaces what you chose for the other ${p.kind}s.`,
     yes: 'Use for all', no: 'Cancel', calm: true,
   })
-  if (yes) changeSome(p.kind, all.map((q) => q.id), { ...p.settings })
+  if (!yes) return
+  if (p.kind === 'photo' && p.settings.background === 'picture') await setBack(all.filter((q) => q !== p).map((q) => q.id), p.id)
+  changeSome(p.kind, all.map((q) => q.id), { ...p.settings })
 }
 
 export async function makeSticker(p: Photo): Promise<boolean> {
@@ -410,7 +417,7 @@ export const growth = (p: Photo) => Math.round((p.whole[0] / p.input[0]) * 10) /
 export function done(p: Photo): string {
   const times = growth(p)
   const more = times === 1 ? 'Original quality' : times < p.settings.quality ? 'Better quality' : `${p.settings.quality}× quality`
-  return more + { keep: '', remove: ', no background', color: ', plain background' }[p.settings.background]
+  return more + { keep: '', remove: ', no background', color: ', plain background', blur: ', blurred background', picture: ', new background' }[p.settings.background]
 }
 
 export function warnings(p: Picture): string[] {

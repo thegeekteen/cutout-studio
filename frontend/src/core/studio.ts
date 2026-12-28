@@ -20,12 +20,12 @@ export const SIZES = {
 }
 export const DEFAULTS: { sticker: Settings; photo: PhotoSettings } = {
   sticker: { outline: true, outline_mm: 5, color: '#ffffff', smooth: 50, fill_holes: true, size_in: null, paper: 'letter' },
-  photo: { quality: 4, background: 'keep', color: '#ffffff', ...NO_LIGHT },
+  photo: { quality: 4, background: 'keep', color: '#ffffff', blur: 40, ...NO_LIGHT },
 }
 
 /** What new photos start with. The rest belongs to the photo it was chosen for. */
 export const lasting = (kind: Kind, change: Change): Change =>
-  kind === 'sticker' ? change : Object.fromEntries(Object.entries(change).filter(([k]) => !(k in NO_LIGHT)))
+  kind === 'sticker' ? change : Object.fromEntries(Object.entries(change).filter(([k, v]) => !(k in NO_LIGHT) && v !== 'picture'))
 
 export const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12)
 export const now = () => Date.now() / 1000
@@ -47,7 +47,7 @@ const CHECKS: Record<Kind, Record<string, (v: unknown) => boolean>> = {
     outline: flag, outline_mm: number(0.5, 10), color: colour, smooth: number(0, 100), fill_holes: flag,
     size_in: (v) => v === null || number(1, im.MAX_IN)(v), paper: (v) => v === 'letter' || v === 'a4',
   },
-  photo: { quality: (v) => v === 1 || v === 2 || v === 4, background: (v) => v === 'keep' || v === 'remove' || v === 'color', color: colour,
+  photo: { quality: (v) => v === 1 || v === 2 || v === 4, background: (v) => ['keep', 'remove', 'color', 'blur', 'picture'].includes(v as string), color: colour, blur: number(1, 100),
     light: number(-100, 100), contrast: number(-100, 100), shadows: number(-100, 100), highlights: number(-100, 100),
     vivid: number(-100, 100), warm: number(-100, 100), edges: number(0, 100), look: (v) => typeof v === 'string' && Object.hasOwn(LOOKS, v),
   },
@@ -73,7 +73,8 @@ export interface Saved {
   error: string | null
   settings: Settings | PhotoSettings
   strokes: Stroke[]
-  frame?: Frame | null // photos only
+  frame?: Frame | null // photos only, and so is the next one
+  back?: boolean // there is a picture to put behind it
   revision: number
   facts: Facts
   shown?: Shown & { revision: number }
@@ -143,7 +144,7 @@ export class Picture {
   wantsCut = () => this.photo.background !== 'keep' || this.facts.own_alpha
   /** Does this photo need one of the models for what is asked of it now? */
   lacks = () => this.kind === 'photo' && ((this.wantsLarge() && !this.facts.large) || (this.wantsCut() && !this.facts.cut))
-  seeThrough = () => this.wantsCut() && this.photo.background !== 'color'
+  seeThrough = () => this.wantsCut() && ['keep', 'remove'].includes(this.photo.background)
   asked = (): Asked => ({ s: { ...this.photo }, full: this.grown(this.photo.quality), large: this.wantsLarge(), cut: this.wantsCut(), frame: this.saved.frame ?? null })
 
   // ---------- for the user ----------
@@ -175,6 +176,7 @@ export class Picture {
       fresh: !this.ready && !facts.done,
       input: facts.input,
       frame: saved.frame ?? null,
+      back: !!saved.back,
       whole,
       output: whole && saved.frame ? sizeOf(saved.frame, whole) : whole,
       see_through: photo ? this.seeThrough() : true,
@@ -196,7 +198,7 @@ export class Picture {
 const firstFacts = ({ own_alpha, input, touched }: Facts): Facts => ({ own_alpha, input, ...(touched && { touched }) })
 /** The same for one that is made again. `done`: it is not a new picture, so "Cancel" leaves it alone. */
 const againFacts = (p: Picture): Facts => ({ ...firstFacts(p.facts), ...((p.ready || p.facts.done) && { done: true }) })
-const KEPT = ['original', 'input', 'thumb'] // what a picture starts with; everything else is made of it
+const KEPT = ['original', 'input', 'thumb', 'back'] // what a picture starts with, and was given; everything else is made of it
 
 export class Studio {
   pictures = new Map<string, Picture>()
@@ -292,7 +294,7 @@ export class Studio {
     }
     return photo.alone(async () => {
       if (photo.deleted) throw new Refused('That picture is gone.')
-      await this.pool.run('copy', photo.id, id, [...KEPT, ...(photo.facts.large ? ['large.png'] : [])])
+      await this.pool.run('copy', photo.id, id, [...KEPT.filter((k) => k !== 'back'), ...(photo.facts.large ? ['large.png'] : [])])
       // both brush editors are equally long, so the strokes fit
       return this.keep(this.fresh({
         id, project: saved.project, kind: 'sticker', name: this.freeName(saved.name, saved.project!, 'sticker'), added: now(),
@@ -370,6 +372,7 @@ export class Studio {
   }
 
   async setSettings(p: Picture, settings: Settings | PhotoSettings) {
+    if ('background' in settings && settings.background === 'picture' && !p.saved.back) settings = { ...settings, background: p.photo.background } // it has none
     if (JSON.stringify(settings) === JSON.stringify(p.saved.settings)) return
     p.saved.settings = settings
     p.saved.revision++
@@ -387,6 +390,22 @@ export class Studio {
     p.saved.frame = checked(frame)
     p.saved.revision++
     await p.save()
+  }
+
+  /** Puts a picture behind these photos: a file, or the one of another photo. */
+  async setBack(pictures: Picture[], from: Blob | Picture) {
+    const [first, ...others] = pictures
+    if (!first) return
+    if (from instanceof Blob) {
+      await first.alone(() => this.pool.run('back', first.id, from))
+      await this.setBack(others, first)
+    } else for (const p of pictures) if (p !== from) await p.alone(() => this.pool.run('copy', from.id, p.id, ['back']))
+    for (const p of from instanceof Blob ? [first] : pictures) {
+      p.saved.back = true
+      p.saved.revision++
+      await this.setSettings(p, { ...p.photo, background: 'picture' })
+      await p.save()
+    }
   }
 
   async remember(kind: Kind, change: Change) {

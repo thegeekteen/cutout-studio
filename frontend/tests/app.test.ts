@@ -502,6 +502,35 @@ test('light changes the photo, not the colour behind it, and not the next photo'
   expect(await photo('b.png')).toMatchObject({ settings: { look: 'none', light: 0, color: '#808080' } })
 })
 
+test('another background: blurred, or a picture', async () => {
+  const p = await photo('cat.png', { background: 'blur', quality: 1, blur: 60 })
+  let i = await opened(await core.download(p.id))
+  at(i, 150, 200).forEach((v, c) => near(v, [200, 20, 20, 255][c]!, 6))
+  at(i, 76, 260).forEach((v) => near(v, 255, 3)) // next to the red block, and no red in it
+  // a picture has to be there first
+  expect(await core.change(p.id, { settings: { background: 'picture' } })).toMatchObject({ back: false, settings: { background: 'blur' } })
+  await expect(core.setBack([p.id], new Blob(['hello']))).rejects.toThrow(/Only JPG/)
+  const green = await encode(draw(400, 100, [250, 0, 0, 255], [[0, 200, 0, 255], 100, 0, 300, 100])) // red at both ends: those do not fit
+  const q = await photo('b.png', { background: 'keep' })
+  expect(await core.setBack([p.id, q.id], green)).toMatchObject([{ back: true, see_through: false }, { back: true }])
+  for (const id of [p.id, q.id]) {
+    await wait(id)
+    i = await opened(await core.download(id))
+    at(i, 5, 200).forEach((v, c) => near(v, [0, 200, 0, 255][c]!, 6))
+    at(i, 150, 200).forEach((v, c) => near(v, [200, 20, 20, 255][c]!, 6))
+  }
+  // it stays when the photo is made again, goes along in a copy, and the next photo starts without
+  await core.touch(p.id, [{ box: [0, 0, 4, 4], d: new Uint8Array(16).fill(1), data: new Uint8Array(64) }])
+  expect((await wait(p.id)).status).toBe('ready')
+  await core.download(p.id)
+  const copy = (await core.list((await core.duplicate(here)).id)).pictures[1]!
+  expect(await sized(await core.download(copy.id))).toEqual([300, 400])
+  await core.changeSome(here, 'photo', [p.id], { background: 'picture' })
+  expect((await core.list(here)).defaults.photo.background).toBe('keep')
+  const s = await core.makeSticker(p.id)
+  expect((await files.list(`pictures/${s.id}`)).filter((n) => n.startsWith('back'))).toEqual([])
+})
+
 test('settings of a photo changed while it is worked on', async () => {
   models.shut()
   const { id } = await add('a.png', undefined, 'photo')

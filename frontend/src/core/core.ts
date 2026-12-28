@@ -140,6 +140,13 @@ export class Core {
     if (pictures[0]) await this.projects.touch(pictures[0].saved.project)
     return Promise.all(pictures.filter((p) => !p.deleted).map((p) => p.public()))
   }
+  /** A picture to put behind these photos: a file, or the one behind another photo. */
+  async setBack(ids: string[], from: Blob | string): Promise<Public[]> {
+    const pictures = this.some(ids).filter((p) => p.kind === 'photo')
+    await this.studio.setBack(pictures, from instanceof Blob ? from : this.studio.get(from))
+    if (pictures[0]) await this.projects.touch(pictures[0].saved.project)
+    return Promise.all(pictures.map((p) => p.public()))
+  }
   async makeSticker(id: string) {
     const p = this.studio.get(id)
     if (p.kind !== 'photo') throw new Refused('This is a sticker already.')
@@ -234,7 +241,7 @@ export class Core {
       const p = this.ready(id, 'sticker')
       // the outline keeps its millimetres
       return this.pool.run('sticker', id, p.content(), { ...p.settings, size_in: size }, Math.min(200, 1000 / size))
-    } else if (what === 'look' || what === 'whole' || what === 'bare') {
+    } else if (what === 'look' || what === 'whole' || what === 'bare' || what === 'ground') {
       const p = this.ready(id, 'photo')
       return p.alone(() => this.pool.run('look', id, p.asked(), what, size))
     } else {
