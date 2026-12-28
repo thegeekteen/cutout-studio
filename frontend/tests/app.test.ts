@@ -221,7 +221,7 @@ test('once more from the start keeps settings and brush', async () => {
 
 test('doing a finished picture again does not make it a new one', async () => {
   // the page offers to cancel new pictures, and cancelling removes them
-  const [ready, look] = [(await done('a.png')).id, (await photo()).id]
+  const [ready, look] = [(await done('a.png')).id, (await photo('cat.png', { quality: 4 })).id]
   models.shut()
   const never = (await add('b.png')).id
   expect((await core.one(never)).fresh).toBe(true)
@@ -370,13 +370,59 @@ test('cut lines and chosen downloads', async () => {
 // ---------- photos ----------
 
 const photo = async (name = 'cat.png', settings?: Partial<PhotoSettings>, data?: Blob) => {
-  if (settings) await core.changeSome(here, 'photo', [], settings)
-  return done(name, data, 'photo')
+  const p = await add(name, data, 'photo')
+  if (settings) await core.changeSome(here, 'photo', [p.id], settings)
+  return wait(p.id)
 }
 const sized = async (m: Made) => { const p = await opened(m); return [p.width, p.height] }
 
+test('a new photo stays as it came, whatever was chosen before', async () => {
+  core.allow(false) // the models are still on their way
+  models.shut()
+  await add('sticker.png')
+  const p = await add('cat.png', undefined, 'photo')
+  expect(p).toMatchObject({ status: 'ready', fresh: false, output: [300, 400], settings: { quality: 1, background: 'keep' } })
+  expect([(await core.download(p.id)).name, models.jobs]).toEqual(['cat.jpg', []])
+  await core.changeSome(here, 'photo', [p.id], { quality: 4, background: 'color', color: '#00ff00' })
+  expect(await core.one(p.id)).toMatchObject({ status: 'queued', fresh: false }) // "Cancel" would remove a fresh one
+  const next = { status: 'ready', settings: { quality: 1, background: 'keep', color: '#00ff00' } }
+  expect(await add('b.png', undefined, 'photo')).toMatchObject(next)
+  expect(await add('c.png', undefined, 'photo', await project('Next'))).toMatchObject(next)
+  // changed back before its turn
+  expect(await core.change(p.id, { settings: { quality: 1, background: 'keep' } })).toMatchObject({ status: 'ready' })
+  // an older version kept the quality and the background as well
+  const q = JSON.parse(await files.all.get(`projects/${here}.json`)!.text())
+  Object.assign(q.defaults.photo, { quality: 4, background: 'remove' })
+  await files.write(`projects/${here}.json`, JSON.stringify(q))
+  await files.write('defaults_photo.json', JSON.stringify(q.defaults.photo))
+  const again = await start()
+  for (const id of [here, (await again.newProject('Later')).id]) expect((await again.list(id)).defaults.photo).toMatchObject(next.settings)
+})
+
+test('going back to the original stops the models', async () => {
+  models.shut()
+  const { id } = await add('cat.png', undefined, 'photo')
+  const set = (quality: 1 | 4) => core.change(id, { settings: { quality } })
+  await set(4)
+  await wait(id, 'processing')
+  await vi.waitFor(() => expect(models.jobs).toEqual(['enlarge']))
+  await set(1)
+  models.open()
+  expect(await wait(id)).toMatchObject({ error: null, output: [300, 400] })
+  expect(await files.read(`pictures/${id}/large.png`)).toBeNull()
+  // and asked for again before it has stopped, it is done after all
+  models.shut()
+  await set(4)
+  await vi.waitFor(() => expect(models.jobs).toHaveLength(2))
+  await set(1)
+  await set(4)
+  models.open()
+  expect(await wait(id)).toMatchObject({ error: null, output: [1200, 1600] })
+  expect(models.jobs).toHaveLength(3)
+})
+
 test('a photo is only improved', async () => {
-  const p = await photo()
+  const p = await photo('cat.png', { quality: 4 })
   expect(models.jobs).toEqual(['enlarge'])
   expect(p).toMatchObject({ kind: 'photo', input: [300, 400], output: [1200, 1600], see_through: false, editor_width: null })
   const m = await core.download(p.id)
@@ -418,7 +464,7 @@ test('the background of a photo is done only when asked', async () => {
 })
 
 test('an improved logo stays see-through', async () => {
-  const p = await photo('logo.png', {}, await logo(200, 100, 40, 20, 160, 80))
+  const p = await photo('logo.png', { quality: 4 }, await logo(200, 100, 40, 20, 160, 80))
   expect(models.jobs).toEqual(['enlarge'])
   const i = await opened(await core.download(p.id))
   expect([i.width, i.height, at(i, 3, 3)[3]]).toEqual([800, 400, 0])
@@ -428,16 +474,16 @@ test('an improved logo stays see-through', async () => {
 test('a very large photo stays within the limits', async () => {
   const was = { ...SIZES }
   SIZES.photoMost = 700 * 700
-  expect(await photo()).toMatchObject({ output: [606, 808] }) // as far as the limit goes, not four times
+  expect(await photo('a.png', { quality: 4 })).toMatchObject({ output: [606, 808] }) // as far as the limit goes, not four times
   SIZES.photoLarge = 100 * 100
   models.jobs.length = 0
-  expect(await photo('b.png')).toMatchObject({ output: [300, 400] })
+  expect(await photo('b.png', { quality: 4 })).toMatchObject({ output: [300, 400] })
   expect(models.jobs).toEqual([])
   Object.assign(SIZES, was)
 })
 
 test('a sticker made of a photo', async () => {
-  const p = await photo('cat.png', { background: 'remove' })
+  const p = await photo('cat.png', { background: 'remove', quality: 4 })
   await core.paint(p.id, [{ mode: 'erase', smart: false, radius: 1, points: [], box: [0, 0, 5000, 400] }])
   models.jobs.length = 0
   let s = await core.makeSticker(p.id)
@@ -451,7 +497,7 @@ test('a sticker made of a photo', async () => {
 })
 
 test('a crop is done last, and needs no model', async () => {
-  const p = await photo('cat.png', { background: 'color', color: '#0000ff' }) // the red block is at 80 to 220 across, 80 to 320 down
+  const p = await photo('cat.png', { background: 'color', color: '#0000ff', quality: 4 }) // the red block is at 80 to 220 across, 80 to 320 down
   models.jobs.length = 0
   const frame: Frame = { flip: false, turn: 1, tilt: 0, box: [0.2, 0, 0.8, 1] } // 80 to 320 of the old height
   const q = await core.change(p.id, { frame })
@@ -467,7 +513,7 @@ test('a crop is done last, and needs no model', async () => {
   expect(await (await start()).one(p.id)).toMatchObject({ frame, output: [240, 300] })
   expect(await photo('b.png')).toMatchObject({ frame: null })
   expect(await core.change(p.id, { frame: null })).toMatchObject({ frame: null, output: [300, 400] })
-  expect(models.jobs).toEqual(['mask'])
+  expect(models.jobs).toEqual([])
   await expect(core.change(p.id, { frame: { ...frame, box: [0.5, 0, 0.2, 1] } })).rejects.toThrow(/not valid/)
   await expect(core.change((await done('c.png')).id, { frame })).rejects.toThrow(/only for a photo/)
 })
@@ -577,7 +623,8 @@ test('text and drawings: kept, checked, and what is hidden stays hidden', async 
 test('settings of a photo changed while it is worked on', async () => {
   models.shut()
   const { id } = await add('a.png', undefined, 'photo')
-  expect((await wait(id, 'processing')).fresh).toBe(true)
+  await core.change(id, { settings: { quality: 4 } })
+  await wait(id, 'processing')
   await core.change(id, { settings: { background: 'remove' } })
   models.open()
   const p = await wait(id)
@@ -594,7 +641,7 @@ test('photos and stickers keep apart', async () => {
   await expect(core.change(b.id, { settings: { outline: true } })).rejects.toThrow(/not valid/)
   const got = await (await start()).list(here)
   expect(got.pictures.map((p) => p.kind)).toEqual(['sticker', 'photo'])
-  expect(got.defaults.photo).toMatchObject({ quality: 2, background: 'keep', color: '#00ff00' })
+  expect(got.defaults.photo).toMatchObject({ quality: 1, background: 'keep', color: '#00ff00' })
 })
 
 // ---------- projects ----------
@@ -900,7 +947,7 @@ describe('touching up', () => {
   })
 
   test('an enlarged photo is enlarged again, and so is a sticker made of it', async () => {
-    const id = (await photo()).id
+    const id = (await photo('cat.png', { quality: 4 })).id
     await core.touch(id, [square(blue, 100, 100)])
     const p = await wait(id)
     expect(p).toMatchObject({ output: [1200, 1600] })

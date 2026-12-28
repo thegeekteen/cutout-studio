@@ -51,7 +51,7 @@ function picked(e: Event) {
         Sharpens and enlarges. Fine detail is guessed, so check faces and small text.
         <template v-if="state.health?.device === 'cpu'"> Large photos can take many minutes.</template>
       </p>
-      <p v-else class="hint">Keeps its size and look.</p>
+      <p v-else class="hint">As it came. 2× or 4× makes it sharper and larger.</p>
     </fieldset>
     <fieldset>
       <legend>Background <MixedMark v-if="mine.background === undefined" /></legend>

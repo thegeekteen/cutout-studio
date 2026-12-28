@@ -21,13 +21,19 @@ export const SIZES = {
 }
 export const DEFAULTS: { sticker: Settings; photo: PhotoSettings } = {
   sticker: { outline: true, outline_mm: 5, color: '#ffffff', smooth: 50, fill_holes: true, size_in: null, paper: 'letter' },
-  photo: { quality: 4, background: 'keep', color: '#ffffff', blur: 40, border: 0, border_color: '#ffffff', round: 0, format: 'auto', size_px: null, ...NO_LIGHT },
+  photo: { quality: 1, background: 'keep', color: '#ffffff', blur: 40, border: 0, border_color: '#ffffff', round: 0, format: 'auto', size_px: null, ...NO_LIGHT },
 }
 
-/** What new photos start with. The rest belongs to the photo it was chosen for. */
-const OWN = new Set(['border', 'border_color', 'round', ...Object.keys(NO_LIGHT)])
+/** These belong to the photo they were chosen for. New photos start as they came, so no model runs before it is asked to. */
+const OWN = new Set(['quality', 'background', 'border', 'border_color', 'round', ...Object.keys(NO_LIGHT)])
+/** The part of a change that new pictures start with too. */
 export const lasting = (kind: Kind, change: Change): Change =>
-  kind === 'sticker' ? change : Object.fromEntries(Object.entries(change).filter(([k, v]) => !OWN.has(k) && v !== 'picture'))
+  kind === 'sticker' ? change : Object.fromEntries(Object.entries(change).filter(([k]) => !OWN.has(k)))
+/** What new pictures start with, from what was kept of it; older versions kept more. */
+export const starting = (kept?: { sticker?: Change | null; photo?: Change | null } | null, otherwise = DEFAULTS): typeof DEFAULTS => ({
+  sticker: { ...otherwise.sticker, ...kept?.sticker } as Settings,
+  photo: { ...otherwise.photo, ...lasting('photo', kept?.photo ?? {}) } as PhotoSettings,
+})
 
 export const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12)
 export const now = () => Date.now() / 1000
@@ -90,6 +96,8 @@ export class Picture {
   step: Public['step'] = null
   progress = 0
   readonly gone = new AbortController()
+  /** Stops the models, but not the picture: what they were working on is not wanted any more. */
+  unwanted = new AbortController()
   private last: Promise<unknown> = Promise.resolve()
   private showing: Promise<Shown> | null = null
 
@@ -149,6 +157,12 @@ export class Picture {
   wantsCut = () => this.photo.background !== 'keep' || this.facts.own_alpha
   /** Does this photo need one of the models for what is asked of it now? */
   lacks = () => this.kind === 'photo' && ((this.wantsLarge() && !this.facts.large) || (this.wantsCut() && !this.facts.cut))
+  /** What a photo waits for now. One that needs no model is ready at once: it waits for no other picture, and not for the models to arrive. */
+  line() {
+    if (this.lacks()) return void (this.saved.status = 'queued')
+    this.saved.status = 'ready'
+    this.facts.done = true
+  }
   seeThrough = () => this.wantsCut() && ['keep', 'remove'].includes(this.photo.background)
   ends = (): Ending => (this.photo.format === 'auto' ? (this.seeThrough() || this.photo.round ? 'png' : 'jpg') : this.photo.format)
   asked = (): Asked => ({ s: { ...this.photo }, full: this.grown(this.photo.quality), large: this.wantsLarge(), cut: this.wantsCut(), frame: this.saved.frame ?? null, extras: this.saved.extras ?? [], input: this.facts.input })
@@ -226,8 +240,7 @@ export class Studio {
 
   async load() {
     await this.loadPictures(await this.files.list('pictures'))
-    for (const kind of ['sticker', 'photo'] as const)
-      this.defaults[kind] = { ...DEFAULTS[kind], ...(await this.json(kind === 'sticker' ? 'defaults.json' : 'defaults_photo.json')) } as never
+    this.defaults = starting({ sticker: await this.json('defaults.json'), photo: await this.json('defaults_photo.json') })
   }
 
   /** Reads these from storage, and leaves the others alone. */
@@ -290,7 +303,9 @@ export class Studio {
   }
 
   private fresh(s: Pick<Saved, 'id' | 'project' | 'kind' | 'name' | 'added' | 'settings' | 'facts'> & Partial<Saved>) {
-    return new Picture(this.files, this.pool, { status: 'queued', error: null, strokes: [], revision: 0, ...s })
+    const p = new Picture(this.files, this.pool, { status: 'queued', error: null, strokes: [], revision: 0, ...s })
+    if (p.kind === 'photo') p.line()
+    return p
   }
 
   /** A sticker of the same picture. The photo stays, and what is already done for it is used again. */
@@ -390,8 +405,10 @@ export class Studio {
     if (JSON.stringify(settings) === JSON.stringify(p.saved.settings)) return
     p.saved.settings = settings
     p.saved.revision++
-    if (p.kind === 'photo' && (p.ready || p.saved.status === 'failed')) {
-      p.saved.status = p.lacks() ? 'queued' : 'ready'
+    if (p.kind === 'photo' && p.saved.status === 'processing') {
+      if (!p.lacks()) p.unwanted.abort()
+    } else if (p.kind === 'photo') {
+      p.line()
       p.saved.error = null
       this.wake()
     }
@@ -498,6 +515,7 @@ export class Studio {
         continue
       }
       p.saved.status = 'processing'
+      p.unwanted = new AbortController()
       // the next picture can use the models while this one is being finished; but not too many: they need memory
       if (await this.attempt(p, () => this.useModels(p))) {
         this.finishing++
@@ -515,6 +533,11 @@ export class Studio {
       await step()
       return true
     } catch (e) {
+      if (p.unwanted.signal.aborted && !p.deleted && !this.closing) {
+        p.facts.done = true
+        await this.settle(p, 'ready').catch(() => {}) // or once more, when it was asked for again meanwhile
+        return false
+      }
       // one bad picture must not stop the rest
       if (!p.deleted && !this.closing) {
         console.warn(`${p.saved.name} failed`, e)
@@ -550,12 +573,13 @@ export class Studio {
   }
 
   private there(p: Picture) {
-    if (p.deleted) throw new Refused('cancelled')
+    if (p.deleted || p.unwanted.signal.aborted) throw new Refused('cancelled')
   }
+  private stop = (p: Picture) => AbortSignal.any([p.gone.signal, p.unwanted.signal])
 
   private async mask(p: Picture, size: Size, big?: Pixels) {
     this.there(p)
-    const answer = p.facts.own_alpha ? null : await this.models.mask(big ?? (await this.pool.run('read', p.id, 'big.png')), p.gone.signal)
+    const answer = p.facts.own_alpha ? null : await this.models.mask(big ?? (await this.pool.run('read', p.id, 'big.png')), this.stop(p))
     this.there(p)
     await this.pool.run('mask', p.id, size, answer)
   }
@@ -570,7 +594,7 @@ export class Studio {
     if (await this.files.read(p.file('large.png'))) big = await this.pool.run('fit', p.id, 'large.png', 'big.png', size) // made of a photo that was enlarged already
     else if (Math.max(w, h) >= SIZES.enough) big = await this.pool.run('fit', p.id, 'input.png', 'big.png', size)
     else {
-      big = await this.models.enlarge(await this.pool.run('read', p.id, 'input.png'), size, report, p.gone.signal)
+      big = await this.models.enlarge(await this.pool.run('read', p.id, 'input.png'), size, report, this.stop(p))
       this.there(p)
       await this.pool.run('save', p.id, 'big', big)
     }
@@ -582,7 +606,7 @@ export class Studio {
   private async photoModels(p: Picture) {
     if (p.wantsLarge() && !p.facts.large) {
       const report = this.at(p, 'enlarging', 0.02, 0.7)
-      const large = await this.models.enlarge(await this.pool.run('read', p.id, 'input.png'), p.grown(4), report, p.gone.signal)
+      const large = await this.models.enlarge(await this.pool.run('read', p.id, 'input.png'), p.grown(4), report, this.stop(p))
       this.there(p)
       await this.pool.run('save', p.id, 'large', large, true)
       p.facts.large = true

@@ -2,7 +2,7 @@ import type { Change, PhotoSettings, Project as Public, Settings } from '../type
 import { Refused } from './files'
 import type { Kind } from './jobs'
 import type { Sheets } from './sheet'
-import { cleanName, DEFAULTS, freeName, lasting, newId, now, type Picture, type Studio } from './studio'
+import { cleanName, freeName, lasting, newId, now, starting, type Picture, type Studio } from './studio'
 
 // Projects: the folder around a job, with its own stickers, sheets, photos and settings for new pictures.
 //
@@ -30,7 +30,7 @@ export class Projects {
       if (!q?.id || !q.name) continue
       this.all.set(q.id, {
         id: q.id, name: q.name, added: q.added ?? now(), used: q.used ?? now(),
-        defaults: { sticker: { ...DEFAULTS.sticker, ...q.defaults?.sticker }, photo: { ...DEFAULTS.photo, ...q.defaults?.photo } },
+        defaults: starting(q.defaults),
       })
     }
     await this.adopt()

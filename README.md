@@ -39,7 +39,7 @@ Keep the page open while pictures are being made. When you close it, it goes on 
 
 A project is the folder around one job. It has a tab for stickers, with their sheets, and a tab for photos. Choose **New project**, or drop pictures on the first page to start one with them.
 
-- Each project remembers its own settings for new pictures. A new project starts with the ones you used last anywhere.
+- Each project remembers its own settings for new stickers. A new project starts with the ones you used last anywhere. Photos always start as they came.
 - **⋯** has "Download everything" (one zip with the folders Stickers, Sheets and Photos), "Duplicate" (a full copy, so you can change it freely) and "Delete" (with everything in it).
 - To sort pictures, tick them and choose **Move**. A moved sticker leaves the sheets of its old project. If you move it back, it returns to its place there, unless you changed that sheet meanwhile.
 - All projects share one queue. You can work in one while another is still being processed.
@@ -66,9 +66,9 @@ The size is the longest side, outline included.
 
 ## Photos
 
-The other tab of a project, with its own list. For each photo, or for several ticked ones:
+The other tab of a project, with its own list. A new photo stays as it came, and is ready to edit at once. The models work on it only when you choose a better quality or another background. For each photo, or for several ticked ones:
 
-- **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are.
+- **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are. Going back to "Original" stops the work when it takes too long.
 - **Background:** keep it, remove it, blur it, or put a colour or a picture of your own there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. **Put back or erase parts**, also in the tab **Cutout**, is the same brush as for stickers.
 - **Crop:** drag the frame, or choose a shape. Turn, flip and straighten are there too. It is saved as you go, and "Back to the whole photo" undoes it, also much later. A crop belongs to one photo, so "Use these for all photos" leaves it out.
 - **Light:** "Improve automatically", ready-made looks such as black and white, and sliders for brightness, contrast, colour and warmth. Hold "Hold to see before" to compare. For several ticked photos it is under "Light and colour" in the panel; each one is then improved by itself.
@@ -77,7 +77,7 @@ The other tab of a project, with its own list. For each photo, or for several ti
 - **Text & draw:** text in four fonts, emoji, pen, marker, arrow, line, box and oval. Click something with "Select" to move, change or delete it, also much later. "Hide" turns a face, a name or a number into blocks. All of it stays with what is under it when you crop or enlarge the photo.
 - **Touch up:** see below. Touch up and Cutout always show the whole photo, without crop and text.
 
-Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab; of a cropped photo, only what you kept. The light and hidden parts go along; text and drawings do not. Unless you choose otherwise, see-through photos download as PNG and others as JPG. Large photos take longest, especially without a graphics card.
+Open a photo and drag the yellow line to compare before and after, once there is something to compare; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab; of a cropped photo, only what you kept. The light and hidden parts go along; text and drawings do not. Unless you choose otherwise, see-through photos download as PNG and others as JPG. Large photos take longest, especially without a graphics card.
 
 ## Touch up
 

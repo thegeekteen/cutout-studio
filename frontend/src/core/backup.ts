@@ -1,7 +1,7 @@
 import { Refused } from './files'
 import { FIRST, type Projects } from './project'
 import type { Sheet, Sheets } from './sheet'
-import { newId, type Saved, type Studio } from './studio'
+import { newId, type Saved, starting, type Studio } from './studio'
 import { type Entry, zip } from './zip'
 
 // All projects in one zip, with the same folders as in the browser's storage.
@@ -52,7 +52,7 @@ export async function open(files: Map<string, () => Promise<Blob>>, studio: Stud
     const id = now(old || FIRST)
     if (projects.all.has(id)) return id
     const q = await json<{ name?: string; defaults?: typeof studio.defaults }>(`projects/${old}.json`)
-    const own = { sticker: { ...studio.defaults.sticker, ...q?.defaults?.sticker }, photo: { ...studio.defaults.photo, ...q?.defaults?.photo } }
+    const own = starting(q?.defaults, studio.defaults)
     await projects.make(id, q?.name || (old && old !== FIRST ? 'Found pictures' : 'My first project'), own)
     made.push(id)
     return id

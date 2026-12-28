@@ -142,7 +142,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
       </details>
       <div v-else class="none">
         <strong>Nothing selected</strong>
-        <p class="hint">Tick the {{ view === 'photo' ? 'photos' : 'stickers' }} you want to change. New ones start with the settings you chose last in this project.</p>
+        <p class="hint">{{ view === 'photo' ? 'Tick the photos you want to change. New ones stay as they came until you do.' : 'Tick the stickers you want to change. New ones start with the settings you chose last in this project.' }}</p>
         <button v-if="pictures.length" type="button" class="btn" @click="everything">Select all</button>
       </div>
       <label v-if="view === 'sticker'" class="switch"><input v-model="svgToo" type="checkbox" /><span>Add cut lines (SVG) to downloads</span></label>
