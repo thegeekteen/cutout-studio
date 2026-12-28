@@ -1,11 +1,11 @@
 <script setup lang="ts">
 const { mode, scheme } = useAppearance()
-const MODES = choices({ light: 'Light', dark: 'Dark', system: 'Like the device' }, { light: SunIcon, dark: MoonIcon, system: DeviceIcon })
+const MODES = choices({ light: 'Light', dark: 'Dark', system: 'Auto' }, { light: SunIcon, dark: MoonIcon, system: DeviceIcon })
 </script>
 
 <template>
   <div class="grid gap-6">
-    <BaseGroup label="Mode"><BaseChoice v-model="mode.preference" label="Mode" :options="MODES" /></BaseGroup>
+    <BaseGroup label="Mode"><BaseChoice v-model="mode.preference" label="Mode" :options="MODES" /><p v-if="mode.preference === 'system'" class="text-[13px] text-soft">Follows your device.</p></BaseGroup>
     <BaseGroup label="Colours">
       <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         <button

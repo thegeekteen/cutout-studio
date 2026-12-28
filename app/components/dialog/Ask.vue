@@ -5,7 +5,7 @@ watch(question, (q) => { if (q) shown.value = q })
 </script>
 
 <template>
-  <UModal :open="!!question" :title="shown?.title" :description="shown?.text" :close="false" :ui="{ content: 'max-w-[420px]' }" @update:open="answer(false)">
+  <UModal :open="!!question" :title="shown?.title" :description="shown?.text" :close="false" :content="startAtMarked" :ui="{ content: 'max-w-[420px]' }" @update:open="answer(false)">
     <template #body>
       <div v-if="shown?.images?.length" class="flex items-center gap-2">
         <BasePic v-for="src in shown.images.slice(0, 5)" :key="src" :src="src" alt="" class="size-15 rounded-lg bg-mat object-contain p-1" />

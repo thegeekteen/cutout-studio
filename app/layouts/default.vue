@@ -3,7 +3,7 @@
 const { addFiles } = usePictures()
 const { making, state, unsaved } = useStudio()
 const { moving, naming, picking, question, settings } = useDialogs()
-const { projectId, view } = useWhere()
+const { projectId, pictureId, sheetId, view } = useWhere()
 const { open, folded } = useMenu()
 
 const project = computed(() => state.projects?.find((q) => q.id === projectId.value))
@@ -26,7 +26,7 @@ onBeforeUnmount(() => { removeEventListener('paste', pasted); removeEventListene
 <template>
   <!-- dragstart: a picture dragged from this very page would come back in as a new file -->
   <div class="flex h-dvh" @dragstart.prevent @dragover.prevent="over = true" @dragleave.self="over = false" @drop.prevent="came($event.dataTransfer?.files)">
-    <aside class="flex flex-none flex-col border-r border-line bg-panel max-lg:hidden" :class="folded ? 'w-16' : 'w-62'">
+    <aside :inert="!!pictureId || !!sheetId" class="flex flex-none flex-col border-r border-line bg-panel max-lg:hidden" :class="folded ? 'w-16' : 'w-62'">
       <AppSideMenu :narrow="folded">
         <template #fold><UButton data-stay :icon="folded ? UnfoldIcon : FoldIcon" variant="ghost" square :aria-label="folded ? 'Unfold the menu' : 'Fold the menu'" @click="folded = !folded" /></template>
       </AppSideMenu>

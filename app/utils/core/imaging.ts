@@ -12,9 +12,9 @@ import { areaOf, blur, distance2, fillHoles, growSquare, outlines, parts, pieces
 
 export const DPI = 300
 export const MM = 1 / 25.4
-export const PAPERS = { letter: [7.44, 9.94], a4: [7.2, 10.62] } as const // largest Print Then Cut area, inches
+export const PAPERS = { letter: [7.44, 9.94], a4: [7.2, 10.62] } as const // what is left inside the marks of a cutting machine, inches
 export const MAX_IN = 23
-export const FIT_MARGIN = 0.02 // "fit to page" stays this far inside, so rounding in Design Space cannot tip it over
+export const FIT_MARGIN = 0.02 // "fit to page" stays this far inside, so rounding in another program cannot tip it over
 
 // ---------- cutout ----------
 
@@ -26,7 +26,7 @@ export function maskFrom(answer: Float32Array, side: number, to: Size): Plane {
   return out
 }
 
-/** A soft edge gives the Cricut a ragged cut, so squeeze the model's edge. */
+/** A soft edge gives a ragged cut, so squeeze the model's edge. */
 export function crisp(mask: Plane): Plane {
   const to = Uint8Array.from({ length: 256 }, (_, v) => Math.round(Math.min(Math.max((v / 255 - 0.25) / 0.5, 0), 1) * 255))
   return { ...mask, d: mask.d.map((v) => to[v]!) }
@@ -372,7 +372,7 @@ export function render(art: Pixels, size: Size, s: Style, dpi: number): { out: P
 
 /** An SVG of the line around everything solid, in real inches.
  *
- * Its outer edge is the picture's own edge, so in Design Space it lines up when centred on it. */
+ * Its outer edge is the picture's own edge, so in a cutting program it lines up when centred on it. */
 export function cutLine(alpha: Plane, dpi: number): string {
   const { w, h } = alpha
   const big = plane((w + 4) * 2, (h + 4) * 2)

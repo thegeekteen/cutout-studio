@@ -42,7 +42,7 @@ const nothing = () => (chosen.value = new Set())
 const zip = (of?: { id: string }[]) => get((w) => api.downloadSome(state.project, view.value, svgToo.value, of?.map((p) => p.id) ?? null, w))
 
 const forSheet = computed(() => (selectedReady.value.length ? selectedReady.value : ready.value))
-const inside = computed(() => !!pictureId.value || !!sheetId.value) // something is open over the list
+const inside = computed(() => !!pictureId.value || !!sheetId.value) // something is open over the list, which is out of reach then
 const arranging = ref(false)
 async function makeSheet() {
   if (arranging.value) return
@@ -83,7 +83,7 @@ const about = computed(() => {
 
 <template>
   <div class="relative grid h-full grid-cols-[minmax(0,1fr)_300px] grid-rows-[auto_auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_320px] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_auto_minmax(0,1fr)_auto_auto]">
-    <header class="@container col-start-1">
+    <header class="@container col-start-1" :inert="inside">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5.5 py-3.5 max-md:gap-x-1.5 max-md:px-3 max-md:py-2.5">
         <UButton :icon="MenuIcon" variant="ghost" class="size-11 px-0 lg:hidden" aria-label="Menu" @click="menu = true" />
         <h1 class="min-w-0 max-md:flex-1"><BaseNameField v-if="project" class="-ml-1.5 field-sizing-content max-w-[min(320px,100%)] min-w-20 text-[21px]/7 font-bold tracking-tight max-md:text-[19px]" :name="project.name" :save="(name) => renameProject(project!.id, name)" aria-label="Project name" /></h1>
@@ -91,7 +91,7 @@ const about = computed(() => {
           <template #default="{ option }">{{ option.label }}<b v-if="of(option.value).length" class="font-medium text-soft tabular-nums">{{ of(option.value).length }}</b></template>
         </BaseChoice>
         <span class="flex-1 max-md:hidden" />
-        <UButton :icon="AddIcon" label="Add" :aria-label="`Add ${view === 'photo' ? 'photos' : 'pictures'}`" :color="ready.length ? 'neutral' : 'primary'" :variant="ready.length ? 'soft' : 'solid'" class="max-md:min-h-11" @click="picker?.click()" />
+        <UButton :icon="AddIcon" label="Add" :aria-label="`Add ${view === 'photo' ? 'photos' : 'pictures'}`" :color="ready.length ? 'neutral' : 'primary'" :variant="ready.length ? 'soft' : 'solid'" @click="picker?.click()" />
         <UButton v-if="ready.length" :icon="DownloadIcon" color="primary" variant="solid" class="max-md:size-11 max-md:px-0" aria-label="Download all" :disabled="!!making.length" @click="zip()"><span class="max-md:hidden">Download all</span></UButton>
         <ProjectMenu v-if="project" :project="project" @gone="toProjects" />
         <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden @change="picked" />
@@ -99,7 +99,7 @@ const about = computed(() => {
     </header>
     <ProjectBanner class="col-start-1" />
 
-    <main v-if="pictures.length || state.defaults" class="thin-scroll col-start-1 row-start-3 grid content-start gap-3.5 overflow-y-auto px-5.5 pb-6 max-md:px-3.5" :class="{ 'md:pb-24': selected.length }">
+    <main v-if="pictures.length || state.defaults" :inert="inside" class="thin-scroll col-start-1 row-start-3 grid content-start gap-3.5 overflow-y-auto px-5.5 pb-6 max-md:px-3.5" :class="{ 'md:pb-24': selected.length }">
       <div v-if="progress" class="flex items-center gap-2">
         <span class="text-soft tabular-nums" role="status">{{ progress }}</span>
         <UButton v-if="unfinished.length" :icon="CloseIcon" variant="ghost" size="sm" :label="unfinished.length > 1 ? 'Cancel all' : 'Cancel'" @click="remove(unfinished)" />
@@ -123,13 +123,13 @@ const about = computed(() => {
         <ProjectPictureTile v-for="p in pictures" :key="p.id" :picture="p" :selected="chosen.has(p.id)" @open="show(p.id)" @select="(e) => select(p.id, e)" />
       </ul>
       <AppBig v-else :title="view === 'photo' ? 'Drop photos here' : 'Drop pictures here'" :icon="DropIcon" @click="picker?.click()">
-        <span>{{ view === 'photo' ? 'to make them sharper and larger, change the background, crop them, or add text.' : 'to turn them into stickers with an outline, ready for the Cricut.' }}</span>
+        <span>{{ view === 'photo' ? 'to make them sharper and larger, change the background, crop them, or add text.' : 'to turn them into stickers with an outline, ready to print and cut.' }}</span>
         <span>Or click to choose them. JPG, PNG, WebP or the pages of a PDF, as many as you like.</span>
       </AppBig>
     </main>
 
     <aside
-      v-if="selected.length || state.defaults" :aria-label="title"
+      v-if="selected.length || state.defaults" :aria-label="title" :inert="inside"
       class="thin-scroll col-start-2 row-span-full flex flex-col gap-6 overflow-y-auto border-l border-line bg-panel p-5 max-md:col-start-1 max-md:row-span-1 max-md:row-start-4 max-md:h-[45dvh] max-md:border-t max-md:border-l-0 max-md:p-4" :class="{ 'max-md:hidden': !panel }"
     >
       <div class="flex items-center gap-3">

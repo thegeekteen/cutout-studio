@@ -1,7 +1,7 @@
 import type { Pixels, Plane } from './pixels'
 
 // Our own, because a canvas keeps colours premultiplied: see-through pixels lose theirs a little each time, and
-// it cannot say how large a picture is in inches, which is what Print Then Cut goes by.
+// it cannot say how large a picture is in inches, which is what cutting programs go by.
 
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1

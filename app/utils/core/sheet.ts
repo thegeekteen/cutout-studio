@@ -15,7 +15,7 @@ import { turnPlane } from './turn'
 
 const GRID = 24 // squares per inch while looking for free places
 export const FINE = 96 // squares per inch for sizes and for "do these touch"; a multiple of GRID
-const CORNER = 0.7 // inches kept free in every corner for the sensor marks
+const CORNER = 0.7 // inches kept free in every corner for the marks a cutting machine needs
 const MOST = 400 // stickers on one sheet
 
 /** A sticker's shape at one size, not turned. */

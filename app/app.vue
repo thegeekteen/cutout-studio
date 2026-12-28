@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const { here, take } = useOneTab()
 const secure = isSecureContext
-useAppearance()
+useBarColour()
 </script>
 
 <template>
