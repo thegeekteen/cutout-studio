@@ -39,7 +39,7 @@ Keep the page open while pictures are being made. When you close it, it goes on 
 
 A project is the folder around one job. It has a tab for stickers, with their sheets, and a tab for photos. Choose **New project**, or drop pictures on the first page to start one with them.
 
-- Each project remembers its own settings for new stickers. A new project starts with the ones you used last anywhere. Photos always start as they came.
+- Each project remembers its own settings for new stickers. A new project starts with the ones you used last anywhere. Photos start as they came, unless you choose otherwise first.
 - **⋯** has "Download everything" (one zip with the folders Stickers, Sheets and Photos), "Duplicate" (a full copy, so you can change it freely) and "Delete" (with everything in it).
 - To sort pictures, tick them and choose **Move**. A moved sticker leaves the sheets of its old project. If you move it back, it returns to its place there, unless you changed that sheet meanwhile.
 - All projects share one queue. You can work in one while another is still being processed.
@@ -48,7 +48,7 @@ Click the name of a project, picture or sheet to change it, in the lists or at t
 
 ## Stickers
 
-1. **Add pictures.** Drop, paste or choose JPG, PNG or WebP files, or a PDF.
+1. **Add pictures.** Drop, paste or choose JPG, PNG or WebP files, or a PDF. You can choose size, outline and models before that: while nothing is ticked, "New stickers" on the right is for the ones you add next.
 2. **Set size and outline** on the right, for the pictures that are ticked. New pictures are ticked for you, and start with the settings you used last in this project. "Mixed" means that the ticked ones differ. Click a picture to open it and change only that one.
 3. **Look for the tags.** "Part may be missing", "Cuts as 3 pieces" and "Too big for Letter" are worth opening.
 4. **Fix the cutout.** "Check them one by one" goes to each part that may be missing and shows in yellow what would come back. For the rest there is a brush. "Bring back, smart" returns only what differs from the background, so you can paint roughly. "Erase an area" takes away everything inside a line you draw, for example to keep only a head. Two fingers on a trackpad move the picture and a pinch zooms; with a mouse, hold Ctrl and scroll to zoom, and drag with the right button to move. The brush keeps its size on the screen, so zoom in for fine work.
@@ -66,7 +66,7 @@ The size is the longest side, outline included.
 
 ## Photos
 
-The other tab of a project, with its own list. A new photo stays as it came, and is ready to edit at once. The models work on it only when you choose a better quality or another background. For each photo, or for several ticked ones:
+The other tab of a project, with its own list. A new photo stays as it came, and is ready to edit at once. The models work on it only when you choose a better quality or another background. You can choose those before you add photos, under "New photos" while nothing is ticked. They then count for every photo you add until you leave the project. For each photo, or for several ticked ones:
 
 - **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are. Going back to "Original" stops the work when it takes too long.
 - **Background:** keep it, remove it, blur it, or put a colour or a picture of your own there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. **Put back or erase parts**, also in the tab **Cutout**, is the same brush as for stickers.
@@ -106,7 +106,7 @@ The storage belongs to the address: `localhost:8701` and another port or website
 
 - `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `photo.ts` puts a finished photo together: `light.ts` for light and looks, `frame.ts` for cropping and turning, `extras.ts` for text and drawings. The page uses them too, to show a change while you drag. `heal.ts`: fills small spots; `spots.ts`: finds them. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
 - `frontend/src/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
-- `frontend/src/` is Vue 3 and TypeScript. `view.ts` is moving and zooming, for the brush and for before and after; how fast is at its top. `pdf.ts` makes pictures of the pages of a PDF; what it needs is fetched with the first one, and `vite.config.ts` copies its fonts and decoders to `pdf/`. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
+- `frontend/src/` is Vue 3 and TypeScript. `view.ts` is moving and zooming, for the brush and for before and after; how fast is at its top. `icons.ts` has every icon, by what it stands for. `pdf.ts` makes pictures of the pages of a PDF; what it needs is fetched with the first one, and `vite.config.ts` copies its fonts and decoders to `pdf/`. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
 - `tools/models/export.py` turns the published weights into what WebGPU can run; `birefnet.py` is the model it needs for that. `Dockerfile` calls it, so this is the only Python left, and only for building.
 - `./test.sh` runs the tests. The reference pictures in `frontend/tests/golden/` come from the first version of the app, which was in Python.
 - `frontend/bench/` is a speed test for other devices: `npx vite build --mode bench`.
@@ -130,6 +130,7 @@ Cutout Studio stands on the work of others, who gave it away for everyone to use
 - [Vue](https://vuejs.org) (MIT) is what the page is built with.
 - [client-zip](https://github.com/Touffy/client-zip) (MIT) by David Junger makes the zip files.
 - [PDF.js](https://github.com/mozilla/pdf.js) (Apache License 2.0) by Mozilla reads the PDFs. It comes with the Foxit and Liberation fonts and the decoders OpenJPEG, JBIG2 and qcms; their licences are next to them in `pdf/`.
+- [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT) by Paweł Kuna are the icons.
 - [Figtree](https://github.com/erikdkennedy/figtree) (SIL Open Font License) by Erik Kennedy is the typeface, packed by [Fontsource](https://fontsource.org).
 - [Pacifico](https://github.com/googlefonts/Pacifico), [Anton](https://github.com/googlefonts/AntonFont) and [DM Serif Display](https://github.com/googlefonts/dm-fonts) (all SIL Open Font License) are the other fonts for text on photos.
 
