@@ -208,6 +208,19 @@ export async function makeSticker(p: Photo): Promise<boolean> {
   return true
 }
 
+/** Makes a sticker of each group of parts, and ticks them. */
+export async function split(p: Sticker, revision: number, lines: [number, number][][], groups: number[][]): Promise<boolean> {
+  let ok = false
+  await edit(() => api.split(p.id, revision, lines, groups), (r) => {
+    r.pictures.forEach(put)
+    if (p.project === state.project) chosen.value = new Set(r.pictures.map((q) => q.id))
+    r.rejected.forEach((x) => note(`${x.name}: ${x.reason}`))
+    ok = r.pictures.length > 0
+  })
+  poll() // follows the new ones through the queue
+  return ok
+}
+
 /** The names of the sheets that use any of these. */
 export const sheetsWith = (pictures: Picture[]) =>
   state.sheets.filter((s) => s.pictures.some((id) => pictures.some((p) => p.id === id))).map((s) => s.name)

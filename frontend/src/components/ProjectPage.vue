@@ -163,5 +163,5 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
 
   <SheetEditor v-if="openSheet" :key="openSheet.id" :id="openSheet.id" @close="show('')" />
   <PhotoDetail v-if="open?.kind === 'photo'" :key="open.id" :picture="open" :many="openable.length > 1" @close="home('photo')" @step="step" @sticker="home('sticker')" />
-  <PictureDetail v-else-if="open" :key="open.id" :picture="open" :many="openable.length > 1" @close="home('sticker')" @step="step" />
+  <PictureDetail v-else-if="open" :key="open.id" :picture="open" :many="openable.length > 1" @close="home('sticker')" @step="step" @split="home('sticker')" />
 </template>

@@ -6,12 +6,13 @@ import { change, get, question, remove, sizeText, unit, useForAll, warnings } fr
 import BrushEditor from './BrushEditor.vue'
 import Pic from './Pic.vue'
 import SettingsPanel from './SettingsPanel.vue'
+import SplitEditor from './SplitEditor.vue'
 
 const props = defineProps<{ picture: Sticker; many: boolean }>()
-const emit = defineEmits<{ close: []; step: [number] }>()
+const emit = defineEmits<{ close: []; step: [number]; split: [] }>()
 
 const p = computed(() => props.picture)
-const tab = ref<'sticker' | 'fix'>('sticker')
+const tab = ref<'sticker' | 'fix' | 'split'>('sticker')
 const stage = useTemplateRef('stage')
 const room = ref({ w: 600, h: 600 })
 const dialog = useTemplateRef('dialog')
@@ -58,6 +59,7 @@ async function away() {
       <button type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" @click="tab = 'fix'">
         Fix the cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
       </button>
+      <button type="button" role="tab" :aria-selected="tab === 'split'" :aria-pressed="tab === 'split'" @click="tab = 'split'">Split</button>
     </div>
 
     <div v-show="tab === 'sticker'" ref="stage" class="stage mat ruled" :style="{ '--square': `${square}px` }">
@@ -72,7 +74,7 @@ async function away() {
         <strong>{{ sizeText(p) }}</strong>
         <span class="hint">Type this size in Design Space.</span>
         <p v-for="w in warnings(p)" :key="w" class="tag warn">{{ w }}</p>
-        <p v-if="(p.pieces ?? 0) > 1" class="hint">A thicker outline can join the pieces. Or erase the loose bits.</p>
+        <p v-if="(p.pieces ?? 0) > 1" class="hint">A thicker outline can join the pieces. Or erase the loose bits. Are they separate things? <button type="button" class="link" @click="tab = 'split'">Split them</button></p>
         <p v-if="p.missing.length && !p.strokes_count" class="tag maybe">
           Part may be missing. <button type="button" class="link" @click="tab = 'fix'">Have a look</button>
         </p>
@@ -86,5 +88,6 @@ async function away() {
     </div>
 
     <BrushEditor v-if="tab === 'fix'" :picture="p" />
+    <SplitEditor v-if="tab === 'split'" :picture="p" @done="$emit('split')" @fix="tab = 'fix'" />
   </section>
 </template>
