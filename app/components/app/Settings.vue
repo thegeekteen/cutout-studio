@@ -10,7 +10,7 @@ const PARTS: Choice<AppPart>[] = [
 </script>
 
 <template>
-  <UModal :open="!!settings" title="Settings" :ui="{ content: 'max-w-[820px]', header: 'pb-4 border-b border-line', body: 'p-0 sm:p-0 flex max-md:flex-col min-h-[420px]' }" @update:open="settings = null">
+  <UModal :open="!!settings" title="Settings" :content="dialog" :ui="{ content: 'max-w-[820px]', header: 'pb-4 border-b border-line', body: 'p-0 sm:p-0 flex max-md:flex-col min-h-[420px]' }" @update:open="settings = null">
     <template #body>
       <nav aria-label="Settings" class="grid flex-none content-start gap-0.5 border-line p-3 max-md:grid-cols-2 max-md:border-b md:w-[220px] md:border-r">
         <button

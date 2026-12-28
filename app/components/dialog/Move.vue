@@ -26,7 +26,7 @@ async function go(to?: string) {
 </script>
 
 <template>
-  <UModal :open="!!moving" :title="`Move ${what} to`" :description="sheets.length ? `${pictures.length === 1 ? 'It leaves' : 'They leave'} ${sheets.join(', ')}.` : ''" :close="false" :ui="{ content: 'max-w-[420px]' }" @update:open="moving = null">
+  <UModal :open="!!moving" :title="`Move ${what} to`" :description="sheets.length ? `${pictures.length === 1 ? 'It leaves' : 'They leave'} ${sheets.join(', ')}.` : ''" :close="false" :content="dialog" :ui="{ content: 'max-w-[420px]' }" @update:open="moving = null">
     <template #body>
       <ul v-if="others.length" class="thin-scroll -mx-2 mb-4 grid max-h-[40dvh] gap-0.5 overflow-auto">
         <li v-for="q in others" :key="q.id">

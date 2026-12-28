@@ -18,7 +18,7 @@ const undoable = computed(() => !!desk.value?.undo)
 
 <template>
   <section ref="el" class="fixed inset-0 z-20 grid grid-rows-[auto_minmax(0,1fr)] bg-ground outline-0" role="dialog" aria-modal="true" :aria-label="name" tabindex="-1">
-    <header class="flex min-w-0 items-center gap-2 border-b border-line bg-panel px-4 py-3 max-md:gap-1 max-md:px-2 max-md:py-2">
+    <header class="flex min-w-0 items-center *:data-[slot=base]:shrink-0 gap-2 border-b border-line bg-panel px-4 py-3 max-md:gap-1 max-md:px-2 max-md:py-2">
       <UButton :icon="BackIcon" variant="ghost" class="max-md:size-11 max-md:px-0" :aria-label="back" @click="$emit('close')"><span class="max-md:hidden">{{ back }}</span></UButton>
       <h1 class="min-w-0"><BaseNameField class="field-sizing-content max-w-full min-w-20 text-[17px] font-bold" :name="name" :save="rename" :aria-label="`Name of the ${what}`" /></h1>
       <span v-if="saving !== undefined" role="status" class="text-[13px] whitespace-nowrap" :class="saving === 'failed' ? 'text-warn' : 'text-soft max-md:hidden'">

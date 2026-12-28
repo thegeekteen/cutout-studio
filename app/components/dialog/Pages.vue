@@ -63,7 +63,7 @@ const add = () => { if (ticked.value.size) answerPages({ pages: [...ticked.value
 </script>
 
 <template>
-  <UModal :open="!!picking" :title="!pdf ? '' : pdf.count === 1 ? `Add ${pdf.name}` : `Which pages of ${pdf.name}?`" :close="false" :content="startAtMarked" :ui="{ content: 'max-w-[720px]' }" @update:open="answerPages()">
+  <UModal :open="!!picking" :title="!pdf ? '' : pdf.count === 1 ? `Add ${pdf.name}` : `Which pages of ${pdf.name}?`" :close="false" :content="staysOpen" :ui="{ content: 'max-w-[720px]' }" @update:open="answerPages()">
     <template #body>
       <form v-if="pdf" id="which-pages" class="grid gap-4" @submit.prevent="add">
         <div v-if="pdf.count > 1" class="flex flex-wrap items-center gap-1">

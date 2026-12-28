@@ -85,7 +85,7 @@ const tint = computed(() => {
     for (let x = 0; x < w; x++, i++) {
       const n = of[d[i]!]!
       if (n < 0) {
-        out.data.set([11, 38, 35, 175], i * 4)
+        out.data.set([0, 0, 0, 150], i * 4)
         continue
       }
       const edge = x < E || y < E || x >= w - E || y >= h - E || of[d[i - E]!] !== n || of[d[i + E]!] !== n || of[d[i - E * w]!] !== n || of[d[i + E * w]!] !== n

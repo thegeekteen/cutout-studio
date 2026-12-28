@@ -23,7 +23,7 @@ const ITEM = 'flex min-h-11 w-full items-center gap-2.5 rounded-[9px] px-2.5 fon
       </button>
       <ul class="thin-scroll grid min-h-0 content-start gap-0.5 overflow-y-auto">
         <li v-for="q in state.projects" :key="q.id">
-          <button type="button" :class="[ITEM, q.id === projectId ? 'bg-raised text-ink' : 'text-soft hover:bg-raised hover:text-ink', { 'justify-center': narrow }]" :aria-current="q.id === projectId ? 'page' : undefined" :title="q.name" @click="openProject(q)">
+          <button type="button" :class="[ITEM, q.id === projectId ? 'bg-raised text-ink' : 'text-soft hover:bg-raised hover:text-ink', { 'justify-center px-0!': narrow }]" :aria-current="q.id === projectId ? 'page' : undefined" :title="q.name" @click="openProject(q)">
             <span class="size-[30px] flex-none rounded-[7px] bg-mat p-[3px]"><BasePic v-if="q.faces[0]" :src="face(q.faces[0])" alt="" lazy class="block size-full object-contain" /></span>
             <span class="flex-1 truncate text-left" :class="{ 'sr-only': narrow }">{{ q.name }}</span>
             <span v-if="q.busy && !narrow" class="text-xs font-medium whitespace-nowrap text-soft">{{ q.busy }} to go</span>

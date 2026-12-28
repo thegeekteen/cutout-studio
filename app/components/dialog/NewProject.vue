@@ -34,7 +34,7 @@ async function make() {
 </script>
 
 <template>
-  <UModal v-model:open="open" title="New project" :description="about" :close="false" :ui="{ content: 'max-w-[420px]' }">
+  <UModal v-model:open="open" title="New project" :description="about" :close="false" :content="dialog" :ui="{ content: 'max-w-[420px]' }">
     <template #body>
       <form id="new-project" class="grid gap-4" @submit.prevent="make">
         <label class="grid gap-1.5 text-[13px] font-semibold text-soft">Name<UInput v-model="name" maxlength="80" placeholder="New project" autocomplete="off" spellcheck="false" autofocus /></label>

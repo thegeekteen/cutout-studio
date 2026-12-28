@@ -30,7 +30,7 @@ const hint = computed(() => p.value.missing.length && !p.value.strokes_count)
           </template>
         </div>
       </template>
-      <button type="button" role="checkbox" class="absolute top-0 left-0 rounded-[14px] p-2.5" :aria-checked="selected" :aria-label="`Select ${p.name}`" @click="$emit('select', $event)"><ProjectTick :on="selected" /></button>
+      <button type="button" role="checkbox" class="on-mat absolute top-0 left-0 rounded-[14px] p-2.5" :aria-checked="selected" :aria-label="`Select ${p.name}`" @click="$emit('select', $event)"><ProjectTick :on="selected" /></button>
     </div>
     <div class="grid grid-cols-[minmax(0,1fr)] gap-0.5">
       <div class="flex items-center gap-1">

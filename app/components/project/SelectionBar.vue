@@ -17,12 +17,12 @@ const SMALL = 'grid min-h-14 content-center justify-items-center gap-1 rounded-[
 
 <template>
   <!-- in the middle of the pictures, not over the settings -->
-  <div class="pointer-events-none @container col-start-1 row-start-3 self-end px-4 pb-5 max-md:hidden">
-    <div role="toolbar" aria-label="Selected pictures" class="pointer-events-auto mx-auto flex w-fit max-w-full items-center gap-1.5 rounded-[14px] border border-line bg-panel py-2 pr-2.5 pl-4.5 shadow-xl">
+  <div class="pointer-events-none relative z-1 @container col-start-1 row-start-3 self-end px-4 pb-5 max-md:hidden">
+    <div role="toolbar" aria-label="Selected pictures" class="pointer-events-auto mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-1.5 rounded-[14px] border border-line bg-panel py-2 pr-2.5 pl-4.5 shadow-xl @max-lg:gap-1 @max-lg:pr-2 @max-lg:pl-3 @max-lg:*:data-[tight]:px-2">
       <strong class="mr-1 whitespace-nowrap tabular-nums">{{ count }} selected</strong>
-      <UButton v-if="count < of" variant="ghost" label="Select all" @click="$emit('all')" />
-      <UButton variant="ghost" label="Clear" @click="$emit('clear')" />
-      <UButton v-for="a in actions" :key="a.label" :icon="a.icon" :aria-label="a.label" :title="a.label" :color="a.label === 'Remove' ? 'error' : 'neutral'" :disabled="a.off" @click="a.go"><span v-if="a.label !== 'Remove'" class="@max-2xl:hidden">{{ a.label }}</span></UButton>
+      <UButton v-if="count < of" data-tight variant="ghost" label="Select all" @click="$emit('all')" />
+      <UButton data-tight variant="ghost" label="Clear" @click="$emit('clear')" />
+      <UButton v-for="a in actions" data-tight :key="a.label" :icon="a.icon" :aria-label="a.label" :title="a.label" :color="a.label === 'Remove' ? 'error' : 'neutral'" :disabled="a.off" @click="a.go"><span v-if="a.label !== 'Remove'" class="@max-2xl:hidden">{{ a.label }}</span></UButton>
     </div>
   </div>
   <div role="toolbar" aria-label="Selected pictures" class="row-start-5 grid gap-1.5 border-t border-line bg-panel px-3 pt-2 pb-3 md:hidden">

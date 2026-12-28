@@ -7,7 +7,7 @@ const { renameProject } = useProjects()
 
 definePageMeta({ key: (route) => `p/${String((route.params as { project: string }).project)}` }) // made anew for each project, and stays below its pictures
 
-const { projectId, pictureId, sheetId, view, show, home, toProjects } = useWhere()
+const { projectId, view, covered: inside, show, home } = useWhere()
 const { open: menu } = useMenu()
 const here = projectId.value
 enter(here)
@@ -42,7 +42,6 @@ const nothing = () => (chosen.value = new Set())
 const zip = (of?: { id: string }[]) => get((w) => api.downloadSome(state.project, view.value, svgToo.value, of?.map((p) => p.id) ?? null, w))
 
 const forSheet = computed(() => (selectedReady.value.length ? selectedReady.value : ready.value))
-const inside = computed(() => !!pictureId.value || !!sheetId.value) // something is open over the list, which is out of reach then
 const arranging = ref(false)
 async function makeSheet() {
   if (arranging.value) return
@@ -54,6 +53,7 @@ async function makeSheet() {
   nothing()
   show(`sheet/${id}`)
 }
+watch(() => !!selected.value.length, () => (panel.value = false)) // it would be about other pictures
 
 function picked(e: Event) {
   const input = e.target as HTMLInputElement
@@ -86,14 +86,16 @@ const about = computed(() => {
     <header class="@container col-start-1" :inert="inside">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5.5 py-3.5 max-md:gap-x-1.5 max-md:px-3 max-md:py-2.5">
         <UButton :icon="MenuIcon" variant="ghost" class="size-11 px-0 lg:hidden" aria-label="Menu" @click="menu = true" />
-        <h1 class="min-w-0 max-md:flex-1"><BaseNameField v-if="project" class="-ml-1.5 field-sizing-content max-w-[min(320px,100%)] min-w-20 text-[21px]/7 font-bold tracking-tight max-md:text-[19px]" :name="project.name" :save="(name) => renameProject(project!.id, name)" aria-label="Project name" /></h1>
-        <BaseChoice class="max-md:order-last max-md:w-full" label="What to make" :options="choices(VIEWS, VIEW_ICONS)" :model-value="view" @pick="home">
-          <template #default="{ option }">{{ option.label }}<b v-if="of(option.value).length" class="font-medium text-soft tabular-nums">{{ of(option.value).length }}</b></template>
+        <h1 class="-ml-1.5 max-w-80 min-w-0 @max-[560px]:max-w-none @max-[560px]:flex-1"><BaseNameField v-if="project" class="field-sizing-content max-w-full min-w-20 text-[21px]/7 font-bold tracking-tight max-md:text-[19px]" :name="project.name" :save="(name) => renameProject(project!.id, name)" aria-label="Project name" /></h1>
+        <BaseChoice class="@max-[560px]:order-last @max-[560px]:w-full" label="What to make" :options="choices(VIEWS, VIEW_ICONS)" :model-value="view" @pick="home">
+          <template #default="{ option }">{{ option.label }}<b v-if="of(option.value).length" class="font-medium tabular-nums" :class="{ 'text-soft': option.value !== view }">{{ of(option.value).length }}</b></template>
         </BaseChoice>
-        <span class="flex-1 max-md:hidden" />
-        <UButton :icon="AddIcon" label="Add" :aria-label="`Add ${view === 'photo' ? 'photos' : 'pictures'}`" :color="ready.length ? 'neutral' : 'primary'" :variant="ready.length ? 'soft' : 'solid'" @click="picker?.click()" />
-        <UButton v-if="ready.length" :icon="DownloadIcon" color="primary" variant="solid" class="max-md:size-11 max-md:px-0" aria-label="Download all" :disabled="!!making.length" @click="zip()"><span class="max-md:hidden">Download all</span></UButton>
-        <ProjectMenu v-if="project" :project="project" @gone="toProjects" />
+        <span class="flex-1 @max-[560px]:hidden" />
+        <div class="flex items-center gap-x-3 max-md:gap-x-1.5">
+          <UButton :icon="AddIcon" label="Add" :aria-label="`Add ${view === 'photo' ? 'photos' : 'pictures'}`" :color="ready.length ? 'neutral' : 'primary'" :variant="ready.length ? 'soft' : 'solid'" @click="picker?.click()" />
+          <UButton v-if="ready.length" :icon="DownloadIcon" color="primary" variant="solid" class="@max-[720px]:aspect-square @max-[720px]:px-0" aria-label="Download all" title="Download all" :disabled="!!making.length" @click="zip()"><span class="@max-[720px]:hidden">Download all</span></UButton>
+          <ProjectMenu v-if="project" :project="project" />
+        </div>
         <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden @change="picked" />
       </div>
     </header>
