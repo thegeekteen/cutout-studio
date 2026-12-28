@@ -19,7 +19,7 @@ RUN cd /w && python export.py /pth /models
 FROM node:24-alpine AS node
 WORKDIR /web
 ENV NUXT_TELEMETRY_DISABLED=1
-COPY frontend/package.json frontend/package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci --no-fund --no-audit
 
 FROM node AS packed
@@ -28,12 +28,18 @@ COPY --from=weights /models /raw
 RUN node /pack-models.mjs /models /raw/* node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm
 
 # ---------- the page ----------
-FROM node AS test
-COPY frontend .
+FROM node AS source
+COPY nuxt.config.ts tsconfig.json vitest.config.ts ./
+COPY modules modules
+COPY public public
+COPY bench bench
+COPY test test
+COPY app app
+
+FROM source AS test
 CMD ["npx", "vitest", "run"]
 
-FROM node AS page
-COPY frontend .
+FROM source AS page
 RUN npm run build
 
 # ---------- everything a web host needs, as a folder: docker build --target site -o site . ----------
