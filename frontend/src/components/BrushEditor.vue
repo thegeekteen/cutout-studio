@@ -1,30 +1,30 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { api, image, type Box, type Picture, type Stroke } from '../api'
 import { Painter, load, type Layers } from '../paint'
 import { attempt, edit, note, nothingMissing, put, unsaved } from '../store'
+import { useView } from '../view'
 
 const props = defineProps<{ picture: Picture }>()
 const W = props.picture.editor_width!, H = props.picture.editor_height!
 
 type Tool = 'smart' | 'restore' | 'erase' | 'area'
 const tool = ref<Tool>(props.picture.plain_background ? 'smart' : 'restore')
-const size = ref(Math.round(Math.max(W, H) * 0.03))
+const size = ref(28) // on the screen, so zooming in makes the brush finer
 const ghost = ref(true)
 const strokes = ref<Stroke[]>([])
 const undone = ref<Stroke[]>([])
 const saving = ref<'' | 'waiting' | 'busy' | 'failed'>('')
 watch(saving, (s) => (s ? unsaved.add(props.picture.id) : unsaved.delete(props.picture.id)))
 
-const stage = useTemplateRef('stage'), screen = useTemplateRef('screen')
+const stage = useTemplateRef('stage'), screen = useTemplateRef('screen'), map = useTemplateRef('map')
+const { room, view, near, fit, centre, zoom, halt, at: spot, wheel, fingers, drag } = useView(stage, () => [W, H], { most: () => 8, slack: 0.35 })
 const layers = shallowRef<Layers>()
 let painter: Painter | undefined
 
 // ---------- drawing ----------
 
-const view = reactive({ x: 0, y: 0, z: 1 })
-let fitZ = 1
-const pointer = ref<{ x: number; y: number } | null>(null)
+const pointer = ref<{ x: number; y: number } | null>(null) // on the stage
 let frame = 0
 const draw = () => { frame ||= requestAnimationFrame(paint) }
 
@@ -34,6 +34,7 @@ function paint() {
   if (!c || !l || !painter) return
   if (live && !live.area) painter.show(live)
   const g = c.getContext('2d')!, dpr = devicePixelRatio
+  fitTo(c, room.w * dpr, room.h * dpr)
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, c.width, c.height)
   g.setTransform(view.z * dpr, 0, 0, view.z * dpr, view.x * dpr, view.y * dpr)
@@ -61,62 +62,81 @@ function paint() {
     g.strokeStyle = '#ff8f7a'
     g.stroke()
   }
-  if (pointer.value && tool.value !== 'area') {
+  if (pointer.value && tool.value !== 'area' && !hand.value) {
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.beginPath()
-    g.arc(pointer.value.x, pointer.value.y, size.value / 2, 0, 7)
-    g.lineWidth = 3 / view.z
+    g.arc(pointer.value.x, pointer.value.y, (live?.radius ?? radius()) * view.z, 0, 7)
+    g.lineWidth = 3
     g.strokeStyle = '#000a'
     g.stroke()
-    g.lineWidth = 1.5 / view.z
+    g.lineWidth = 1.5
     g.strokeStyle = tool.value === 'erase' ? '#ff8f7a' : '#ffffff'
     g.stroke()
   }
+  paintMap(l)
 }
-watch([view, ghost, size, tool, pointer], draw)
 
-function resize() {
-  const c = screen.value!, r = stage.value!.getBoundingClientRect()
-  const old = fitZ
-  c.width = r.width * devicePixelRatio
-  c.height = r.height * devicePixelRatio
-  fitZ = Math.min(r.width / W, r.height / H) * 0.94
-  if (view.z === old || view.z === 1) fit()
-  draw()
+/** The whole picture, small, with a frame around what is on the stage. */
+function paintMap(l: Layers) {
+  const c = map.value
+  if (!c) return
+  const k = mapSize.value.k * devicePixelRatio
+  fitTo(c, W * k, H * k)
+  const g = c.getContext('2d')!
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  g.clearRect(0, 0, c.width, c.height)
+  g.imageSmoothingQuality = 'high'
+  g.globalAlpha = 0.3
+  g.drawImage(l.source, 0, 0, c.width, c.height)
+  g.globalAlpha = 1
+  g.drawImage(painter!.out, 0, 0, c.width, c.height)
+  const line = 2 * devicePixelRatio
+  const x0 = Math.max(-view.x / view.z, 0) * k, y0 = Math.max(-view.y / view.z, 0) * k
+  const x1 = Math.min((room.w - view.x) / view.z, W) * k, y1 = Math.min((room.h - view.y) / view.z, H) * k
+  g.lineWidth = line
+  g.strokeStyle = '#ffd447'
+  g.strokeRect(x0 + line / 2, y0 + line / 2, x1 - x0 - line, y1 - y0 - line)
 }
-function fit() {
-  const r = stage.value!.getBoundingClientRect()
-  Object.assign(view, { z: fitZ, x: (r.width - W * fitZ) / 2, y: (r.height - H * fitZ) / 2 })
+const mapSize = computed(() => {
+  const k = (room.w < 500 ? 90 : 150) / Math.max(W, H)
+  return { k, width: `${W * k}px`, height: `${H * k}px` }
+})
+function fitTo(c: HTMLCanvasElement, w: number, h: number) {
+  if (c.width !== Math.round(w)) c.width = Math.round(w)
+  if (c.height !== Math.round(h)) c.height = Math.round(h)
 }
-function zoom(by: number, cx?: number, cy?: number) {
-  const r = stage.value!.getBoundingClientRect()
-  cx ??= r.width / 2
-  cy ??= r.height / 2
-  const z = Math.min(Math.max(view.z * by, fitZ * 0.7), 8)
-  view.x = cx - ((cx - view.x) * z) / view.z
-  view.y = cy - ((cy - view.y) * z) / view.z
-  view.z = z
+function goTo(e: PointerEvent) {
+  if (!e.buttons) return
+  const c = e.currentTarget as HTMLElement, r = c.getBoundingClientRect()
+  c.setPointerCapture(e.pointerId)
+  centre((e.clientX - r.left) / mapSize.value.k, (e.clientY - r.top) / mapSize.value.k)
 }
 
 // ---------- painting ----------
 
 let live: Stroke | null = null
-const fingers = new Map<number, { x: number; y: number }>()
-let panning = false
+const moving = ref(false) // the hand is switched on
 const space = ref(false)
+const panning = ref(false)
+const hand = computed(() => moving.value || space.value || panning.value)
+watch([view, room, ghost, size, tool, pointer, hand], draw)
+/** Strokes are kept in the picture's own pixels, whatever the zoom was. */
+const radius = () => Math.max(size.value / 2 / view.z, 1)
 
 function at(e: PointerEvent) {
-  const r = stage.value!.getBoundingClientRect()
-  return { sx: e.clientX - r.left, sy: e.clientY - r.top, x: (e.clientX - r.left - view.x) / view.z, y: (e.clientY - r.top - view.y) / view.z }
+  const q = spot(e)
+  return { ...q, px: (q.x - view.x) / view.z, py: (q.y - view.y) / view.z }
 }
 const round = (v: number) => Math.round(v * 10) / 10
 
 function down(e: PointerEvent) {
   if (!painter) return
+  halt()
   stage.value!.setPointerCapture(e.pointerId)
   const q = at(e)
-  fingers.set(e.pointerId, { x: q.sx, y: q.sy })
-  panning = fingers.size > 1 || e.button === 1 || space.value
-  if (panning) {
+  fingers.set(e.pointerId, { x: q.x, y: q.y })
+  panning.value = fingers.size > 1 || e.button > 0 || hand.value
+  if (panning.value) {
     if (live) { // a second finger means zooming, not painting
       live = null
       painter.replay(strokes.value)
@@ -124,38 +144,28 @@ function down(e: PointerEvent) {
     }
     return
   }
-  if (e.button) return
-  live = { mode: tool.value === 'erase' || tool.value === 'area' ? 'erase' : 'restore', smart: tool.value === 'smart', area: tool.value === 'area', radius: size.value / 2, points: [[round(q.x), round(q.y)]] }
+  live = { mode: tool.value === 'erase' || tool.value === 'area' ? 'erase' : 'restore', smart: tool.value === 'smart', area: tool.value === 'area', radius: round(radius()), points: [[round(q.px), round(q.py)]] }
   draw()
 }
 
 function move(e: PointerEvent) {
   const q = at(e)
   pointer.value = e.pointerType === 'touch' && !live ? null : { x: q.x, y: q.y }
-  const was = fingers.get(e.pointerId)
-  if (panning && was) {
-    const others = [...fingers].filter(([id]) => id !== e.pointerId).map(([, f]) => f)
-    if (others[0]) {
-      const o = others[0]
-      const d0 = Math.hypot(was.x - o.x, was.y - o.y), d1 = Math.hypot(q.sx - o.x, q.sy - o.y)
-      if (d0 > 5) zoom(d1 / d0, (q.sx + o.x) / 2, (q.sy + o.y) / 2)
-    }
-    const share = others[0] ? 0.5 : 1
-    view.x += (q.sx - was.x) * share
-    view.y += (q.sy - was.y) * share
-  }
-  if (was) fingers.set(e.pointerId, { x: q.sx, y: q.sy })
+  if (panning.value) drag(e.pointerId, q)
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: q.x, y: q.y })
   if (!live) return
   for (const ev of e.getCoalescedEvents?.() ?? [e]) {
     const r = at(ev), last = live.points.at(-1)!
-    if (Math.hypot(r.x - last[0], r.y - last[1]) > (live.area ? 2 : Math.max(live.radius / 8, 1))) live.points.push([round(r.x), round(r.y)])
+    if (Math.hypot(r.px - last[0], r.py - last[1]) > Math.max(live.area ? 0 : live.radius / 8, Math.min(1.5 / view.z, 2))) live.points.push([round(r.px), round(r.py)])
   }
   draw()
 }
 
+const scroll = (e: WheelEvent) => { if (!live) wheel(e) }
+
 function up(e: PointerEvent) {
   fingers.delete(e.pointerId)
-  if (!fingers.size) panning = false
+  if (!fingers.size) panning.value = false
   if (e.pointerType === 'touch') pointer.value = null
   if (!live) return
   const s = live
@@ -232,21 +242,33 @@ async function send() {
 }
 
 function keys(e: KeyboardEvent) {
-  if ((e.target as HTMLElement).matches('input[type=text]')) return
+  const on = e.target as HTMLElement
+  if (on.matches('input[type=text]')) return
   const k = e.key.toLowerCase()
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo)() }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo() }
-  else if (k === '[') size.value = Math.max(4, Math.round(size.value * 0.8))
-  else if (k === ']') size.value = Math.min(300, Math.round(size.value * 1.25))
-  else if (k === ' ' && !(e.target as HTMLElement).matches('button')) { e.preventDefault(); space.value = true }
+  else if (e.ctrlKey || e.metaKey || e.altKey) return
+  else if (k === '[') size.value = Math.max(6, Math.round(size.value * 0.8))
+  else if (k === ']') size.value = Math.min(160, Math.round(size.value * 1.25))
+  // over the picture, space moves it, even when a button was used last
+  else if (k === ' ' && (pointer.value || !on.matches('button, input'))) { e.preventDefault(); space.value = true }
+  else if (k === 'h') moving.value = !moving.value
+  else if (live) return
+  else if (k === '+' || k === '=') zoom(1.5)
+  else if (k === '-') zoom(1 / 1.5)
+  else if (k === '0') fit()
 }
-const release = (e: KeyboardEvent) => { if (e.key === ' ') space.value = false }
+function release(e: KeyboardEvent) {
+  if (e.key !== ' ' || !space.value) return
+  e.preventDefault()
+  space.value = false
+}
+const leave = () => { space.value = false } // the key may come up in another window
 
-const watcher = new ResizeObserver(resize)
 onMounted(async () => {
   addEventListener('keydown', keys)
   addEventListener('keyup', release)
-  watcher.observe(stage.value!)
+  addEventListener('blur', leave)
   await attempt(async () => {
     const p = props.picture
     const [source, base, smart, saved] = await Promise.all([
@@ -262,7 +284,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   removeEventListener('keydown', keys)
   removeEventListener('keyup', release)
-  watcher.disconnect()
+  removeEventListener('blur', leave)
   cancelAnimationFrame(frame)
   const { id } = props.picture
   send().finally(() => unsaved.delete(id))
@@ -278,16 +300,24 @@ const tools: { id: Tool; name: string; about: string }[] = [
 
 <template>
   <div
-    ref="stage" class="stage mat paint" :class="{ pan: space, area: tool === 'area' }"
+    ref="stage" class="stage mat paint" :class="{ area: tool === 'area', hand, held: panning }"
     @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up" @pointerleave="pointer = null"
-    @wheel.prevent="(e) => zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY)"
+    @wheel.prevent="scroll" @contextmenu.prevent
   >
     <canvas ref="screen" />
     <span v-if="!layers" class="loading">Opening…</span>
-    <div class="zoom" @pointerdown.stop>
+    <canvas
+      v-if="near && layers" ref="map" class="map" aria-hidden="true" :style="{ width: mapSize.width, height: mapSize.height }"
+      @pointerdown.stop.prevent="goTo" @pointermove.stop="goTo" @pointerenter="pointer = null"
+    />
+    <div class="zoom" @pointerdown.stop @pointermove.stop @pointerenter="pointer = null">
+      <button type="button" class="mover" :aria-pressed="moving" aria-label="Move the picture" title="Move the picture (H, or hold space)" @click="moving = !moving">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg>
+      </button>
       <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
-      <button type="button" @click="fit">Fit</button>
+      <output>{{ Math.round(view.z * 100) }}%</output>
       <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
+      <button type="button" @click="fit">Fit</button>
     </div>
   </div>
 
@@ -300,7 +330,7 @@ const tools: { id: Tool; name: string; about: string }[] = [
     </div>
 
     <div class="tools" role="radiogroup" aria-label="Brush">
-      <button v-for="t in tools" :key="t.id" type="button" role="radio" :aria-checked="tool === t.id" @click="tool = t.id">
+      <button v-for="t in tools" :key="t.id" type="button" role="radio" :aria-checked="tool === t.id" @click="tool = t.id; moving = false">
         <strong>{{ t.name }}</strong><span>{{ t.about }}</span>
       </button>
     </div>
@@ -308,7 +338,7 @@ const tools: { id: Tool; name: string; about: string }[] = [
 
     <label v-if="tool !== 'area'" class="slider">
       <span>Brush size</span><output>{{ size }}</output>
-      <input v-model.number="size" type="range" min="4" max="300" />
+      <input v-model.number="size" type="range" min="6" max="160" />
     </label>
     <label class="switch"><input v-model="ghost" type="checkbox" /><span>Show the original faintly</span></label>
 
@@ -321,6 +351,6 @@ const tools: { id: Tool; name: string; about: string }[] = [
       <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="save">Save again</button></template>
       <template v-else>{{ saving ? 'Saving…' : 'All changes are saved.' }}</template>
     </p>
-    <p class="hint keys">Scroll to zoom, hold space to move, [ and ] for the brush size, Ctrl+Z to undo.</p>
+    <p class="hint keys">Two fingers to move, pinch to zoom, hold space to drag, [ and ] for the brush size, Ctrl+Z to undo.</p>
   </div>
 </template>
