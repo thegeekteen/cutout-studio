@@ -104,12 +104,15 @@ The storage belongs to the address: `localhost:8701` and another port or website
 
 ## For developers
 
-- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `photo.ts` puts a finished photo together: `light.ts` for light and looks, `frame.ts` for cropping and turning, `extras.ts` for text and drawings. The page uses them too, to show a change while you drag. `heal.ts`: fills small spots; `spots.ts`: finds them. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
-- `frontend/src/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
-- `frontend/src/` is Vue 3 and TypeScript. `view.ts` is moving and zooming, for the brush and for before and after; how fast is at its top. `icons.ts` has every icon, by what it stands for. `pdf.ts` makes pictures of the pages of a PDF; what it needs is fetched with the first one, and `vite.config.ts` copies its fonts and decoders to `pdf/`. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
+- `frontend/app/utils/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `photo.ts` puts a finished photo together: `light.ts` for light and looks, `frame.ts` for cropping and turning, `extras.ts` for text and drawings. The page uses them too, to show a change while you drag. `heal.ts`: fills small spots; `spots.ts`: finds them. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
+- `frontend/app/utils/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
+- `frontend/` is a [Nuxt](https://nuxt.com) app in TypeScript, in the [folders Nuxt expects](https://nuxt.com/docs/4.x/directory-structure). It has no server side: `nuxt generate` makes plain files, and the address of a page is after the `#`.
+  - `app/pages/` has the pages, `app/components/` what they are made of. `app/composables/useStudio.ts` is what the app knows and can do; `useView.ts` is moving and zooming, for the brush and for before and after, with its speed at the top of `app/utils/view.ts`; `useOneTab.ts` sees to it that only one tab works at a time.
+  - `app/utils/api.ts` is the way to the workers. `icons.ts` has every icon, by what it stands for. `pdf.ts` makes pictures of the pages of a PDF; what it needs is fetched with the first one, and `nuxt.config.ts` copies its fonts and decoders to `pdf/`.
+  - For a desktop or phone app, two things are worth changing: `core/files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
 - `tools/models/export.py` turns the published weights into what WebGPU can run; `birefnet.py` is the model it needs for that. `Dockerfile` calls it, so this is the only Python left, and only for building.
-- `./test.sh` runs the tests. The reference pictures in `frontend/tests/golden/` come from the first version of the app, which was in Python.
-- `frontend/bench/` is a speed test for other devices: `npx vite build --mode bench`.
+- `./test.sh` runs the tests. The reference pictures in `frontend/test/unit/golden/` come from the first version of the app, which was in Python.
+- `frontend/bench/` is a speed test for other devices: `npx vite build bench`.
 - `http://localhost:8701/?processor` leaves the graphics card alone.
 
 ## Thanks
@@ -127,7 +130,7 @@ Cutout Studio stands on the work of others, who gave it away for everyone to use
 **In the page**
 
 - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) runs the models in the browser, on the graphics card or the processor.
-- [Vue](https://vuejs.org) (MIT) is what the page is built with.
+- [Nuxt](https://nuxt.com) and [Vue](https://vuejs.org) (both MIT) are what the page is built with.
 - [client-zip](https://github.com/Touffy/client-zip) (MIT) by David Junger makes the zip files.
 - [PDF.js](https://github.com/mozilla/pdf.js) (Apache License 2.0) by Mozilla reads the PDFs. It comes with the Foxit and Liberation fonts and the decoders OpenJPEG, JBIG2 and qcms; their licences are next to them in `pdf/`.
 - [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT) by Paweł Kuna are the icons.

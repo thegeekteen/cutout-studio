@@ -1,6 +1,9 @@
 data/
 node_modules/
 frontend/dist/
+frontend/.nuxt/
+frontend/.output/
+frontend/.data/
 frontend/dist-bench/
 site/
 __pycache__/

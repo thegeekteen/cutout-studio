@@ -1,5 +1,5 @@
-import { Engine } from '../src/core/models/engine'
-import type { Pixels } from '../src/core/pixels'
+import { Engine } from '../app/utils/core/models/engine'
+import type { Pixels } from '../app/utils/core/pixels'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const q = new URLSearchParams(location.search)

@@ -18,6 +18,7 @@ RUN cd /w && python export.py /pth /models
 
 FROM node:24-alpine AS node
 WORKDIR /web
+ENV NUXT_TELEMETRY_DISABLED=1
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-fund --no-audit
 
@@ -37,10 +38,10 @@ RUN npm run build
 
 # ---------- everything a web host needs, as a folder: docker build --target site -o site . ----------
 FROM scratch AS site
-COPY --from=page /web/dist /
+COPY --from=page /web/.output/public /
 COPY --from=packed /models /models
 
 FROM nginxinc/nginx-unprivileged:alpine-slim AS app
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=packed /models /site/models
-COPY --from=page /web/dist /site
+COPY --from=page /web/.output/public /site
