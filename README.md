@@ -126,15 +126,15 @@ Cutout Studio stands on the work of others, who gave it away for everyone to use
 
 **Methods**
 
-The code for these is our own, but the ideas are not:
+None of these are installed or included. The code is our own TypeScript, but the ideas came from others:
 
-- Taking the old background out of the edge colours: Germer and others, "Fast Multi-Level Foreground Estimation" (2020), as in [PyMatting](https://github.com/pymatting/pymatting) (MIT).
+- Taking the old background out of the edge colours: Germer and others, "Fast Multi-Level Foreground Estimation" (2020). We learned it from the Python library [PyMatting](https://github.com/pymatting/pymatting) (MIT).
 - Filling spots in "Touch up": Wexler and others, "Space-Time Completion of Video" (2007), and Barnes and others, "PatchMatch" (2009).
 - Cut lines: Suzuki and Abe for following the edge, Douglas and Peucker for leaving out points.
-- Resizing gives the same results as [Pillow](https://github.com/python-pillow/Pillow).
+- Resizing: the same arithmetic as the Python library [Pillow](https://github.com/python-pillow/Pillow), which the first version of this app used.
 
 **For building and testing**
 
-[PyTorch](https://pytorch.org), [spandrel](https://github.com/chaiNNer-org/spandrel) and [ONNX](https://onnx.ai) turn the models into what a browser can run. [Vite](https://vite.dev), [TypeScript](https://www.typescriptlang.org) and [Vitest](https://vitest.dev) build and test the page, [nginx](https://nginx.org) serves it.
+[PyTorch](https://pytorch.org), [spandrel](https://github.com/chaiNNer-org/spandrel) and [ONNX](https://onnx.ai) turn the models into what a browser can run. That is the only Python left: it runs once, while building, and is not part of the app. [Vite](https://vite.dev), [TypeScript](https://www.typescriptlang.org) and [Vitest](https://vitest.dev) build and test the page, [nginx](https://nginx.org) serves it.
 
 All of these stay under their own licences.
