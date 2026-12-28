@@ -1,8 +1,9 @@
-import type { Box, Change, Health, Kind, Listing, Picture as Public, Project as PublicProject, Sections, Settings, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
+import type { Box, Change, Health, Kind, Listing, Mark, Patch, Picture as Public, Project as PublicProject, Sections, Settings, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
 import * as backup from './backup'
 import { type Files, Refused } from './files'
 import { DPI } from './imaging'
 import type { LIMITS, Pool } from './jobs'
+import type { Pixels, Plane } from './pixels'
 import { type Project, Projects } from './project'
 import { type Sheet, Sheets } from './sheet'
 import type { Line } from './split'
@@ -178,6 +179,18 @@ export class Core {
     return p.public()
   }
 
+  // touching up: the page asks for each spot, and hands in all of them at the end
+  heal = (p: Pixels, hole: Plane): Promise<Pixels> => this.pool.run('heal', p, hole)
+  marksIn = (p: Pixels, area: Mark, more: number): Promise<Mark[]> => this.pool.run('marksIn', p, area, more)
+  marksLike = (p: Pixels, sample: Mark, more: number): Promise<{ marks: Mark[]; all: number }> => this.pool.run('marksLike', p, sample, more)
+  /** Without patches: how it came. */
+  async touch(id: string, patches: Patch[] | null) {
+    const p = this.ready(id)
+    await this.studio.touch(p, patches)
+    await this.projects.touch(p.saved.project)
+    return p.public()
+  }
+
   /** A picture to look at. */
   async view(what: string, id: string, size = 0): Promise<Blob> {
     if (what === 'sheet') {
@@ -186,8 +199,14 @@ export class Core {
     }
     let file: string
     if (what === 'thumb') file = 'thumb.png'
-    else if (what === 'before') file = (await this.files.read(`pictures/${id}/input_view.png`)) ? 'input_view.png' : 'input.png'
-    else if (what === 'preview') {
+    else if (what === 'before') {
+      file = 'input.png'
+      for (const f of ['input_view.png', 'input_first.png', 'input_first_view.png']) if (await this.files.read(`pictures/${id}/${f}`)) file = f
+    } else if (what === 'input') {
+      const p = this.ready(id)
+      if (p.facts.own_alpha) return p.alone(() => this.pool.run('current', id))
+      file = 'input.png'
+    } else if (what === 'preview') {
       await this.ready(id, 'sticker').show()
       file = 'preview.png'
     } else if (what === 'sticker') {

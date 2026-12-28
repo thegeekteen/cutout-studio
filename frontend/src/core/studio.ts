@@ -1,4 +1,4 @@
-import type { Box, Change, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
+import type { Box, Change, Patch, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
 import { type Files, Refused } from './files'
 import * as im from './imaging'
 import { EDITOR, type Facts, type Kind, LIMITS, type Pool, type Shown } from './jobs'
@@ -173,10 +173,13 @@ export class Picture {
       missing: (editable && facts.missing) || [],
       plain_background: facts.plain ?? false,
       strokes_count: saved.strokes.length,
+      touched: !!facts.touched,
     } as Public
   }
 }
 
+/** What is known about a picture before anything is made of it. */
+const firstFacts = ({ own_alpha, input, touched }: Facts): Facts => ({ own_alpha, input, ...(touched && { touched }) })
 const KEPT = ['original', 'input', 'thumb'] // what a picture starts with; everything else is made of it
 
 export class Studio {
@@ -269,7 +272,7 @@ export class Studio {
       // both brush editors are equally long, so the strokes fit
       return this.keep(this.fresh({
         id, project: saved.project, kind: 'sticker', name: this.freeName(saved.name, saved.project!, 'sticker'), added: now(),
-        settings: { ...settings }, strokes: structuredClone(saved.strokes), facts: { own_alpha: photo.facts.own_alpha, input: photo.facts.input },
+        settings: { ...settings }, strokes: structuredClone(saved.strokes), facts: firstFacts(photo.facts),
       }))
     })
   }
@@ -289,14 +292,14 @@ export class Studio {
         throw e
       }
       if (!done) {
-        saved.facts = { own_alpha: p.facts.own_alpha, input: p.facts.input }
+        saved.facts = firstFacts(p.facts)
         saved.status = saved.status === 'failed' ? 'failed' : 'queued'
       }
       const made = new Picture(this.files, this.pool, { ...saved, id, project })
       if (made.ready && made.lacks()) made.saved.status = 'queued' // its settings had just been changed
       return made
     }
-    return done ? p.alone(copy) : copy() // the first files never change
+    return done ? p.alone(copy) : copy() // the first files change only while it is ready
   }
 
   async move(p: Picture, project: string) {
@@ -382,13 +385,31 @@ export class Studio {
   /** From the start, with the models chosen now. Settings and brush work stay. */
   async again(p: Picture) {
     if (p.saved.status === 'processing') return
+    await p.alone(() => this.restart(p, firstFacts(p.facts)))
+    this.wake()
+  }
+
+  private async restart(p: Picture, facts: Facts) {
+    Object.assign(p.saved, { facts, status: 'processing', error: null }) // not `queued` yet: the queue would start at once
+    delete p.saved.shown
+    p.saved.revision++
+    p.progress = 0
+    await p.save()
+    for (const n of await this.files.list(`pictures/${p.id}`)) if (n !== 'picture.json' && !KEPT.some((k) => n.startsWith(k))) await this.files.remove(p.file(n))
+    p.saved.status = p.kind === 'photo' && !p.lacks() ? 'ready' : 'queued'
+    await p.save()
+  }
+
+  /** Changes the picture itself, as it came, and makes everything else of it again. Without patches: puts back how it came. */
+  async touch(p: Picture, patches: Patch[] | null) {
     await p.alone(async () => {
-      for (const n of await this.files.list(`pictures/${p.id}`)) if (n !== 'picture.json' && !KEPT.some((k) => n.startsWith(k))) await this.files.remove(p.file(n))
-      p.saved.facts = { own_alpha: p.facts.own_alpha, input: p.facts.input }
-      delete p.saved.shown
-      p.saved.revision++
+      if (!p.ready) throw new Refused('This picture is being worked on. Try again when it is ready.')
+      if (!patches && !p.facts.touched) return
+      await this.pool.run('touch', p.id, p.facts.own_alpha, patches)
+      // `done`: it is not a new picture, so "Cancel" leaves it alone
+      await this.restart(p, { ...firstFacts(p.facts), touched: !!patches, done: true })
     })
-    await this.retry(p)
+    this.wake()
   }
 
   // ---------- the queue ----------

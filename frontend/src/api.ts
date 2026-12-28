@@ -1,5 +1,6 @@
 import type { Answer, Call } from './core/core.worker'
-import type { Box, Change, Health, Kind, Listing, Options, Picture, Project, Sections, Sheet, SheetBrief, SheetChange, Stroke } from './types'
+import type { Pixels, Plane } from './core/pixels'
+import type { Box, Change, Health, Kind, Listing, Mark, Options, Patch, Picture, Project, Sections, Sheet, SheetBrief, SheetChange, Stroke } from './types'
 export * from './types'
 
 // Everything is done in a worker, so the page stays quick. This is the page's side of it.
@@ -30,9 +31,9 @@ export function stop() {
   worker = null
 }
 
-/** Vue's reactive objects cannot be sent to a worker. Files can. */
+/** Vue's reactive objects cannot be sent to a worker. Files and arrays of numbers can. */
 const plain = (v: unknown): unknown =>
-  v instanceof Blob || v === null || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(plain) : Object.fromEntries(Object.entries(v).map(([k, w]) => [k, plain(w)]))
+  v instanceof Blob || ArrayBuffer.isView(v) || v === null || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(plain) : Object.fromEntries(Object.entries(v).map(([k, w]) => [k, plain(w)]))
 
 function call<T>(method: string, args: unknown[] = [], step?: (f: number) => void): Promise<T> {
   return new Promise<T>((yes, no) => {
@@ -74,6 +75,10 @@ export const api = {
   again: (ids: string[]) => call<void>('again', [ids]),
   strokes: (id: string) => call<{ strokes: Stroke[] }>('strokes', [id]),
   paint: (id: string, strokes: Stroke[]) => call<Picture>('paint', [id, strokes]),
+  heal: (p: Pixels, hole: Plane) => call<Pixels>('heal', [p, hole]),
+  marksIn: (p: Pixels, area: Mark, more: number) => call<Mark[]>('marksIn', [p, area, more]),
+  marksLike: (p: Pixels, sample: Mark, more: number) => call<{ marks: Mark[]; all: number }>('marksLike', [p, sample, more]),
+  touch: (id: string, patches: Patch[] | null) => call<Picture>('touch', [id, patches]),
   sections: (id: string, lines: [number, number][][]) => call<Sections>('sections', [id, lines]),
   split: (id: string, revision: number, lines: [number, number][][], groups: number[][]) =>
     call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('split', [id, revision, lines, groups]),
@@ -98,7 +103,7 @@ export const api = {
 
 type Shown = Pick<Picture, 'id' | 'revision'>
 /** The names of pictures, for Pic.vue. A new revision is a new name. */
-export const image = (p: Shown, kind: 'thumb' | 'before' | 'preview' | 'source' | 'base' | 'smart') => `${kind}/${p.id}/${kind === 'thumb' || kind === 'before' ? 0 : p.revision}`
+export const image = (p: Shown, kind: 'thumb' | 'before' | 'input' | 'preview' | 'source' | 'base' | 'smart') => `${kind}/${p.id}/${kind === 'before' ? 0 : p.revision}`
 /** A finished photo, at most this many pixels long. */
 export const look = (p: Shown, most: number) => `look/${p.id}/${p.revision}/${most}`
 /** A finished sticker at one size, for a sheet. */

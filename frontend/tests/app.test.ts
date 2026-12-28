@@ -8,7 +8,7 @@ import { resize } from '../src/core/resize'
 import { distance2, parts } from '../src/core/shapes'
 import { type Models, SIZES } from '../src/core/studio'
 import { unzip } from '../src/core/zip'
-import type { Kind, PhotoSettings, Picture, Project, Settings, SheetItem } from '../src/types'
+import type { Kind, Patch, PhotoSettings, Picture, Project, Settings, SheetItem } from '../src/types'
 
 // The rules of the app, with stand-ins for the two models and storage in memory.
 
@@ -706,6 +706,111 @@ describe('several subjects in one picture', () => {
 })
 
 // ---------- backup ----------
+
+describe('touching up', () => {
+  /** A square of one colour. */
+  const square = (c: Colour, x: number, y: number, n = 30): Patch => ({ box: [x, y, x + n, y + n], d: new Uint8Array(n * n).fill(255), data: draw(n, n, c).data })
+  const blue: Colour = [20, 20, 200, 255]
+  const same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]!) < 12)
+  const has = (p: Pixels, c: Colour) => Array.from({ length: p.width * p.height }, (_, i) => i).some((i) => p.data[i * 4 + 3]! > 250 && same([...p.data.subarray(i * 4, i * 4 + 3)], c))
+
+  test('reaches the sticker, keeps settings and brush, and can be taken back', async () => {
+    const p = await done('a.png')
+    await core.paint(p.id, [{ mode: 'restore', smart: true, radius: 1, points: [], box: p.missing[0]! }])
+    await core.change(p.id, { settings: { size_in: 2 } })
+    const was = await core.one(p.id)
+    const [first, thumb, look] = await Promise.all([core.view('input', p.id), core.view('thumb', p.id), core.download(p.id).then(opened)])
+    await core.touch(p.id, [square([150, 20, 20, 255], 130, 130), square([240, 60, 60, 255], 140, 140, 10)])
+    const now = await wait(p.id)
+    expect([now.settings, now.strokes_count, now.touched, now.fresh]).toEqual([was.settings, 1, true, false])
+    expect(now.revision).toBeGreaterThan(was.revision)
+    const input = await opened(await core.view('input', p.id))
+    expect([at(input, 132, 132), at(input, 145, 145), at(input, 129, 129)]).toEqual([[150, 20, 20, 255], [240, 60, 60, 255], [200, 20, 20, 255]]) // in this order
+    expect(has(look, [150, 20, 20, 255])).toBe(false)
+    expect(has(await opened(await core.download(p.id)), [150, 20, 20, 255])).toBe(true)
+    expect((await core.view('thumb', p.id)).size).not.toBe(thumb.size)
+    expect(await bytes(await core.view('before', p.id))).toEqual(await bytes(first))
+    // a second time: still the very first picture is kept
+    await core.touch(p.id, [square([150, 20, 20, 255], 90, 90)])
+    await wait(p.id)
+    await core.touch(p.id, null)
+    const back = await wait(p.id)
+    expect([back.touched, back.width_in, back.strokes_count]).toEqual([false, was.width_in, 1])
+    expect((await opened(await core.view('input', p.id))).data).toEqual((await opened(first)).data)
+    expect((await files.list(`pictures/${p.id}`)).filter((n) => n.startsWith('input_first'))).toEqual([])
+  })
+
+  test('a photo that needs no model is ready at once', async () => {
+    const id = (await photo('cat.png', { quality: 1 })).id
+    models.jobs.length = 0
+    expect(await core.touch(id, [square(blue, 100, 100)])).toMatchObject({ status: 'ready', touched: true })
+    const p = await opened(await core.download(id))
+    expect(same(at(p, 110, 110), blue)).toBe(true)
+    expect(models.jobs).toEqual([])
+    expect(at(await opened(await core.view('before', id)), 110, 110)).toEqual([200, 20, 20, 255])
+  })
+
+  test('an enlarged photo is enlarged again, and so is a sticker made of it', async () => {
+    const id = (await photo()).id
+    await core.touch(id, [square(blue, 100, 100)])
+    const p = await wait(id)
+    expect(p).toMatchObject({ output: [1200, 1600] })
+    expect(same(at(await opened(await core.download(id)), 460, 460), blue)).toBe(true)
+    const s = await wait((await core.makeSticker(id)).id)
+    expect(s.touched).toBe(true)
+    await core.touch(s.id, null)
+    expect((await wait(s.id)).touched).toBe(false)
+    expect((await core.one(id)).touched).toBe(true)
+  })
+
+  test('its own transparency stays', async () => {
+    const p = await done('logo.png', await logo(800, 400, 100, 100, 700, 300))
+    await core.touch(p.id, [square(blue, 80, 150, 60)])
+    await wait(p.id)
+    const i = await opened(await core.view('input', p.id))
+    expect([at(i, 85, 160)[3], at(i, 120, 160)]).toEqual([0, blue])
+    expect(at(await opened(await core.view('thumb', p.id)), 2, 2)[3]).toBe(0)
+  })
+
+  test('survives reopening, once more from the start, a duplicate and a backup', async () => {
+    const id = (await done('a.png')).id
+    await core.touch(id, [square(blue, 130, 130)])
+    await wait(id)
+    const now = async (c: Core, i: string) => [(await c.one(i)).touched, at(await opened(await c.view('input', i)), 140, 140), at(await opened(await c.view('before', i)), 140, 140)]
+    const right = [true, blue, [200, 20, 20, 255]]
+    expect(await now(await start(), id)).toEqual(right)
+    await core.again([id])
+    await wait(id)
+    expect(await now(core, id)).toEqual(right)
+    const copy = (await core.list((await core.duplicate(here)).id)).pictures[0]!
+    expect(await now(core, copy.id)).toEqual(right)
+    const other = await start(new MemoryFiles())
+    await other.openBackup((await core.saveBackup()).data)
+    const q = (await other.listProjects()).find((r) => r.stickers)!
+    expect(await now(other, (await other.list(q.id)).pictures[0]!.id)).toEqual(right)
+  }, 60000)
+
+  test('a sticker on a sheet keeps its place', async () => {
+    const ids = await three()
+    const s = await core.newSheet(here, ids, 'letter')
+    await core.touch(ids[0], [square(blue, 130, 130)])
+    await core.sheet(s.id)
+    await wait(ids[0])
+    const now = await core.sheet(s.id)
+    expect(now.items.map((i) => [i.picture, i.x, i.y])).toEqual(s.items.map((i) => [i.picture, i.x, i.y]))
+  })
+
+  test('not while it is being worked on, and closing the page then loses nothing', async () => {
+    const id = (await done('a.png')).id
+    models.shut()
+    expect(await core.touch(id, [square(blue, 130, 130)])).toMatchObject({ fresh: false, touched: true })
+    await expect(core.touch(id, [square(blue, 90, 90)])).rejects.toThrow(/not ready/)
+    models.open()
+    const again = await start()
+    expect((await wait(id, 'ready', again)).touched).toBe(true)
+    await wait(id)
+  })
+})
 
 describe('backup', () => {
   test('into an empty browser, and next to what is there', async () => {

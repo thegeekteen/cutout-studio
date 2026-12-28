@@ -48,6 +48,7 @@ interface Any {
   missing: Box[]
   plain_background: boolean
   strokes_count: number
+  touched: boolean // differs from how it came
 }
 export interface Sticker extends Any {
   kind: 'sticker'
@@ -76,6 +77,11 @@ export interface Stroke {
 export interface Mark {
   box: Box // whole pixels of the picture as it came
   d: Uint8Array // 0 for those that do not
+}
+
+/** A spot that was filled: a mark, and red green blue alpha for its box. Alpha is not used. */
+export interface Patch extends Mark {
+  data: Uint8Array | Uint8ClampedArray
 }
 
 /** One of several subjects in a picture. Its number is its place in the list, from 1. */

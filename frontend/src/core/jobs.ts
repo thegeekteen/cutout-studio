@@ -1,12 +1,14 @@
-import type { PhotoSettings, Settings, Stroke } from '../types'
+import type { Mark, Patch, PhotoSettings, Settings, Stroke } from '../types'
 import * as codec from './codec'
 import { bytes, copyFile, type Files, Refused } from './files'
 import { withCleanColours } from './foreground'
+import { heal } from './heal'
 import * as im from './imaging'
 import { alphaOf, type Box, blank, crop, over, type Pixels, type Plane, plane, type Size, where } from './pixels'
 import { encode } from './png'
 import { resize } from './resize'
 import { cutOut, type Line, sections, strokesFor } from './split'
+import { marksIn, marksLike } from './spots'
 import { turn } from './turn'
 
 // The heavy steps on one picture. They run in workers, several at a time, and leave their results in files.
@@ -28,6 +30,7 @@ export interface Facts {
   cut?: boolean
   large?: boolean
   done?: boolean
+  touched?: boolean // input.png is not how it came any more; that is in input_first.png
 }
 export interface Shown {
   pieces: number
@@ -117,6 +120,13 @@ async function found(files: Files, id: string, strokes: Stroke[], lines: Line[])
   return sections(alphaOf(base), lines)
 }
 
+/** The picture as it is now, with the transparency it came with. */
+async function current(files: Files, id: string, own_alpha: boolean): Promise<Pixels> {
+  const p = await open(files, at(id, 'input.png'))
+  if (own_alpha) grey(await open(files, at(id, 'input_alpha.png'))).d.forEach((v, i) => { p.data[i * 4 + 3] = v })
+  return p
+}
+
 export const jobs = {
   /** A new file: checks it, and puts what the rest needs next to it. */
   async take(files: Files, id: string, file: Blob, kind: Kind, limits = LIMITS): Promise<Pick<Facts, 'own_alpha' | 'input'>> {
@@ -192,6 +202,31 @@ export const jobs = {
   },
 
   shape: (files: Files, id: string, kind: Kind, facts: Facts, strokes: Stroke[]) => shape(files, id, kind, facts, strokes),
+
+  // ---------- touching up ----------
+
+  heal: async (_: Files, p: Pixels, hole: Plane) => heal(p, hole),
+  marksIn: async (_: Files, p: Pixels, area: Mark, more: number) => marksIn(p, area, more),
+  marksLike: async (_: Files, p: Pixels, sample: Mark, more: number) => marksLike(p, sample, more),
+  current: async (files: Files, id: string) => encode(await current(files, id, true)),
+
+  /** Puts filled spots into the picture, in this order; or, without any, puts back how it came. */
+  async touch(files: Files, id: string, own_alpha: boolean, patches: Patch[] | null) {
+    const names = ['', '_view'].map((v) => [at(id, `input${v}.png`), at(id, `input_first${v}.png`)] as const)
+    if (!patches) {
+      for (const [now, first] of names) await copyFile(files, first, now)
+    } else {
+      const p = await open(files, at(id, 'input.png'))
+      if (!(await files.read(names[0]![1]))) for (const [now, first] of [...names].reverse()) await copyFile(files, now, first)
+      for (const { box: [x0, y0, x1, y1], d, data } of patches)
+        for (let y = y0, i = 0; y < y1; y++)
+          for (let x = x0; x < x1; x++, i++) if (d[i]) p.data.set(data.subarray(i * 4, i * 4 + 3), (y * p.width + x) * 4)
+      await files.write(names[0]![0], await encode(p))
+      if (await files.read(names[1]![0])) await files.write(names[1]![0], await encode(within(p, VIEW)))
+    }
+    await files.write(at(id, 'thumb.png'), await encode(within(await current(files, id, own_alpha), 500)))
+    if (!patches) for (const [, first] of names) await files.remove(first)
+  },
 
   sections: (files: Files, id: string, strokes: Stroke[], lines: Line[]) => found(files, id, strokes, lines),
 
