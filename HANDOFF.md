@@ -6,7 +6,7 @@ Drop in pictures, get back large transparent PNGs with a sticker outline, ready 
 
 - Since 2026-12-28 the app is a page without a backend (WebGPU, or the processor), served by a small static image.
 - **Next:** Electron, then Capacitor for Android, around the same page.
-- **Not tested:** other graphics cards than the Radeon 8060S, real phones, and the fast enlarger on photos of people.
+- **Not tested:** other graphics cards than the Radeon 8060S, real phones, how fast moving and zooming feels on a real trackpad (only simulated), and the fast enlarger on photos of people.
 - **Not wanted:** accounts, sending to the Cricut.
 - The first version was a Python server for AMD cards in WSL. It is only in git now, before the commit that removed `backend/`, with its scripts, its notes on ROCm and a longer version of this file.
 
@@ -26,6 +26,8 @@ Steps 1 and 2 are slow, so their results are kept. Outline, size and brush reuse
 - The large enlarger (`RealESRGAN_x4plus`) is about 8 times slower with WebGPU than it was with ROCm. The small `realesr-general-x4v3` takes about a second and comes very close on drawings.
 - BiRefNet runs on WebGPU only after `deform_conv2d` is rewritten with GridSample. It fits on the processor in a browser (4 GB) only because the end of the model adds its layers up before enlarging them. Both are in `tools/models/export.py`, with a check that the answers stay the same.
 - BiRefNet drops thin parts: Rapunzel's coil of hair on the floor, Mickey's tail. That is why there is a "smart" brush, which brings back only what differs from the background. It allows for two background colours, since one picture had a pale checkerboard.
+- Brush strokes are saved in pixels of the editor's picture (1500 long at most), but the brush is sized in pixels of the screen. So zooming in gives finer work, and strokes fit whatever the zoom or quality was.
+- A pinch on a trackpad reaches the page as a wheel event with Ctrl, in small steps. A mouse wheel comes in steps of about 100, so `view.ts` limits them.
 - In a WSL container, WebGPU needs Mesa's experimental `dzn` driver and a layer that claims `fullDrawIndexUint32`. It worked, but the browser is simpler and faster.
 - Put a memory limit on containers. One without took all of WSL's memory once.
 

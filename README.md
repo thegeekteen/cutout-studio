@@ -51,7 +51,7 @@ Click the name of a project to change it.
 1. **Add pictures.** Drop, paste or choose JPG, PNG or WebP files.
 2. **Set size and outline** on the right, for the pictures that are ticked. New pictures are ticked for you, and start with the settings you used last in this project. "Mixed" means that the ticked ones differ. Click a picture to open it and change only that one.
 3. **Look for the tags.** "Part may be missing", "Cuts as 3 pieces" and "Too big for Letter" are worth opening.
-4. **Fix the cutout** with the brush. "Bring back, smart" returns only what differs from the background, so you can paint roughly. "Erase an area" takes away everything inside a line you draw, for example to keep only a head.
+4. **Fix the cutout.** "Check them one by one" goes to each part that may be missing and shows in yellow what would come back. For the rest there is a brush. "Bring back, smart" returns only what differs from the background, so you can paint roughly. "Erase an area" takes away everything inside a line you draw, for example to keep only a head. Two fingers on a trackpad move the picture and a pinch zooms; with a mouse, hold Ctrl and scroll to zoom, and drag with the right button to move. The brush keeps its size on the screen, so zoom in for fine work.
 5. **Make a sticker sheet** to put several on one page. The stickers are arranged for you by their real shape; after that you can drag, size, turn, duplicate or take them off. Sheets are saved by themselves and stay above your stickers, so you can open and change them later. You get a warning when stickers touch, because they would be cut as one piece.
 6. **Download**, then type the size shown under the sticker in Design Space.
 
@@ -70,7 +70,7 @@ The other tab of a project, with its own list. For each photo, or for several ti
 - **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are.
 - **Background:** keep it, remove it, or put a colour there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. Fix the cutout with the same brush.
 
-Open a photo and drag the yellow line to compare before and after; scroll to look closer. "Make a sticker of this" puts a copy in the other tab. See-through photos download as PNG, others as JPG. Large photos take longest, especially without a graphics card.
+Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab. See-through photos download as PNG, others as JPG. Large photos take longest, especially without a graphics card.
 
 ## Where things are kept
 
@@ -85,7 +85,7 @@ The storage belongs to the address: `localhost:8701` and another port or website
 
 - `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
 - `frontend/src/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
-- `frontend/src/` is Vue 3 and TypeScript. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
+- `frontend/src/` is Vue 3 and TypeScript. `view.ts` is moving and zooming, for the brush and for before and after; how fast is at its top. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
 - `tools/models/export.py` turns the published weights into what WebGPU can run; `birefnet.py` is the model it needs for that. `Dockerfile` calls it, so this is the only Python left, and only for building.
 - `HANDOFF.md`: what was learned, and what is left to do.
 - `./test.sh` runs the tests. The reference pictures in `frontend/tests/golden/` come from the first version of the app, which was in Python.
