@@ -72,6 +72,12 @@ export interface Stroke {
   area?: boolean // the points go around the area
 }
 
+/** A small spot in a picture: which pixels in its box belong to it. */
+export interface Mark {
+  box: Box // whole pixels of the picture as it came
+  d: Uint8Array // 0 for those that do not
+}
+
 /** One of several subjects in a picture. Its number is its place in the list, from 1. */
 export interface Section {
   box: Box // in pixels of the editor
