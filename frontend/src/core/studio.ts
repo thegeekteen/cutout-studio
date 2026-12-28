@@ -180,6 +180,8 @@ export class Picture {
 
 /** What is known about a picture before anything is made of it. */
 const firstFacts = ({ own_alpha, input, touched }: Facts): Facts => ({ own_alpha, input, ...(touched && { touched }) })
+/** The same for one that is made again. `done`: it is not a new picture, so "Cancel" leaves it alone. */
+const againFacts = (p: Picture): Facts => ({ ...firstFacts(p.facts), ...((p.ready || p.facts.done) && { done: true }) })
 const KEPT = ['original', 'input', 'thumb'] // what a picture starts with; everything else is made of it
 
 export class Studio {
@@ -292,7 +294,7 @@ export class Studio {
         throw e
       }
       if (!done) {
-        saved.facts = firstFacts(p.facts)
+        saved.facts = againFacts(p)
         saved.status = saved.status === 'failed' ? 'failed' : 'queued'
       }
       const made = new Picture(this.files, this.pool, { ...saved, id, project })
@@ -385,7 +387,7 @@ export class Studio {
   /** From the start, with the models chosen now. Settings and brush work stay. */
   async again(p: Picture) {
     if (p.saved.status === 'processing') return
-    await p.alone(() => this.restart(p, firstFacts(p.facts)))
+    await p.alone(() => this.restart(p, againFacts(p)))
     this.wake()
   }
 
@@ -406,8 +408,7 @@ export class Studio {
       if (!p.ready) throw new Refused('This picture is being worked on. Try again when it is ready.')
       if (!patches && !p.facts.touched) return
       await this.pool.run('touch', p.id, p.facts.own_alpha, patches)
-      // `done`: it is not a new picture, so "Cancel" leaves it alone
-      await this.restart(p, { ...firstFacts(p.facts), touched: !!patches, done: true })
+      await this.restart(p, { ...againFacts(p), touched: !!patches })
     })
     this.wake()
   }

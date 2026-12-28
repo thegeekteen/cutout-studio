@@ -215,6 +215,20 @@ test('once more from the start keeps settings and brush', async () => {
   expect(now.revision).toBeGreaterThan(was.revision)
 })
 
+test('doing a finished picture again does not make it a new one', async () => {
+  // the page offers to cancel new pictures, and cancelling removes them
+  const [ready, look] = [(await done('a.png')).id, (await photo()).id]
+  models.shut()
+  const never = (await add('b.png')).id
+  expect((await core.one(never)).fresh).toBe(true)
+  await core.again([ready, look])
+  for (const id of [ready, look]) expect(await core.one(id)).toMatchObject({ status: 'queued', fresh: false })
+  const copies = (await core.list((await core.duplicate(here)).id)).pictures
+  expect(copies.map((p) => [p.name, p.fresh]).sort()).toEqual([['a', false], ['b', true], ['cat', false]])
+  models.open()
+  for (const id of [ready, look, never]) expect((await wait(id)).fresh).toBe(false)
+})
+
 test('names', async () => {
   const [a] = [await add('a.png'), await add('b.png')]
   expect((await core.change(a.id, { name: 'b' })).name).toBe('b (2)')
