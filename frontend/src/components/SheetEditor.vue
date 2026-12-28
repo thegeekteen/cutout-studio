@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { api, image, stickerAt, type Picture, type Sheet, type SheetItem } from '../api'
 import { PAPER, attempt, get, length, question, ready, removeSheet, seenSheet, svgToo, unit, unsaved } from '../store'
+import NameField from './NameField.vue'
 import Pic from './Pic.vue'
 import UnitSwitch from './UnitSwitch.vue'
 
@@ -242,12 +243,9 @@ function option(change: Partial<Kept>) {
   Object.assign(doc.value!, change)
   changed()
 }
-function rename(e: Event) {
-  const input = e.target as HTMLInputElement
-  if (input.value.trim()) {
-    doc.value!.name = input.value.trim()
-    changed(0)
-  } else input.value = doc.value!.name
+function rename(name: string) {
+  doc.value!.name = name
+  changed(0)
 }
 const count = (p: Picture) => doc.value!.items.filter((i) => i.picture === p.id).length
 const size = computed(() => doc.value?.page_sizes[page.value - 1])
@@ -329,7 +327,7 @@ onBeforeUnmount(() => {
   <section class="detail sheet" role="dialog" aria-modal="true" aria-label="Sticker sheet">
     <header>
       <button type="button" class="btn" @click="$emit('close')">←<span class="long">&nbsp;All stickers</span></button>
-      <input v-if="doc" class="name title" type="text" :value="doc.name" aria-label="Name of the sheet" maxlength="80" spellcheck="false" @change="rename" @keydown.enter="($event.target as HTMLElement).blur()" />
+      <NameField v-if="doc" class="title" type="text" :name="doc.name" :save="rename" aria-label="Name of the sheet" />
       <span class="hint long" role="status">
         <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="changed(0)">Save again</button></template>
         <template v-else>{{ saving ? 'Saving…' : 'Saved' }}</template>

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { image, look, type Project } from '../api'
 import { openProject } from '../route'
-import { contents, copying } from '../store'
+import { contents, copying, renameProject } from '../store'
+import NameField from './NameField.vue'
 import Pic from './Pic.vue'
 import ProjectMenu from './ProjectMenu.vue'
-import ProjectName from './ProjectName.vue'
 
 defineProps<{ project: Project }>()
 const face = (p: Project['faces'][number]) => (p.status !== 'ready' ? image(p, 'thumb') : p.kind === 'photo' ? look(p, 300) : image(p, 'preview'))
@@ -17,7 +17,7 @@ const face = (p: Project['faces'][number]) => (p.status !== 'ready' ? image(p, '
       <span v-if="!project.faces.length" class="hint">Nothing in it yet</span>
     </button>
     <div class="about">
-      <ProjectName :key="project.name" :project="project" />
+      <NameField :name="project.name" :save="(name) => renameProject(project.id, name)" aria-label="Project name" />
       <ProjectMenu :project="project" />
     </div>
     <p class="size">{{ copying.has(project.id) ? 'Making a copy…' : contents(project) || 'Empty' }}</p>

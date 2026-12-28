@@ -2,15 +2,15 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, image, type Kind, type Photo, type Project, type Sticker } from '../api'
 import { VIEWS, home, inside, show, swap, toProjects, view } from '../route'
-import { addFiles, changeSome, chosen, get, moving, naming, newSheet, question, remove, state, svgToo, waiting } from '../store'
+import { addFiles, changeSome, chosen, get, moving, naming, newSheet, question, remove, renameProject, state, svgToo, waiting } from '../store'
 import ModelsPanel from './ModelsPanel.vue'
+import NameField from './NameField.vue'
 import PhotoDetail from './PhotoDetail.vue'
 import PhotoPanel from './PhotoPanel.vue'
 import Pic from './Pic.vue'
 import PictureDetail from './PictureDetail.vue'
 import PictureTile from './PictureTile.vue'
 import ProjectMenu from './ProjectMenu.vue'
-import ProjectName from './ProjectName.vue'
 import SettingsPanel from './SettingsPanel.vue'
 import SheetEditor from './SheetEditor.vue'
 import SheetTile from './SheetTile.vue'
@@ -94,7 +94,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
 <template>
   <header class="inside">
     <button type="button" class="btn back" @click="toProjects">←<span class="long">&nbsp;Projects</span></button>
-    <h1><ProjectName v-if="project" :key="project.name" :project="project" /></h1>
+    <h1><NameField v-if="project" :name="project.name" :save="(name) => renameProject(project!.id, name)" aria-label="Project name" /></h1>
     <nav class="seg views" aria-label="What to make">
       <button v-for="(label, kind) in VIEWS" :key="kind" type="button" :aria-pressed="view === kind" @click="home(kind)">{{ label }}<b v-if="of(kind).length">{{ of(kind).length }}</b></button>
     </nav>

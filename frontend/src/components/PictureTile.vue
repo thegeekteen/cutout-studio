@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { image, look, type Picture } from '../api'
 import { done, pixels, remove, rename, retry, sizeText, steps, warnings } from '../store'
+import NameField from './NameField.vue'
 import Pic from './Pic.vue'
 
 const props = defineProps<{ picture: Picture; selected: boolean }>()
@@ -10,13 +11,6 @@ defineEmits<{ open: []; select: [MouseEvent] }>()
 const p = computed(() => props.picture)
 const says = computed(() => (p.value.step ? steps[p.value.step] : 'Waiting'))
 const hint = computed(() => p.value.missing.length && !p.value.strokes_count)
-
-function named(e: Event) {
-  const input = e.target as HTMLInputElement
-  const name = input.value.trim()
-  if (name && name !== p.value.name) rename(p.value.id, name)
-  else input.value = p.value.name
-}
 </script>
 
 <template>
@@ -42,7 +36,7 @@ function named(e: Event) {
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.500l3.200 3.200L13 4.800" /></svg>
     </button>
     <div class="about">
-      <input class="name" :value="p.name" aria-label="Name" spellcheck="false" maxlength="80" @change="named" @keydown.enter="($event.target as HTMLElement).blur()" />
+      <NameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name" />
       <button type="button" class="btn quiet x" :aria-label="`${p.fresh && p.status !== 'failed' ? 'Cancel' : 'Remove'} ${p.name}`" @click="remove([p])">✕</button>
     </div>
     <template v-if="p.kind === 'photo'">
