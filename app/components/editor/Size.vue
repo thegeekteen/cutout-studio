@@ -4,6 +4,10 @@ const props = defineProps<{ picture: Sticker; shown: { src: string; w: number; h
 defineEmits<{ go: ['fix' | 'split']; remove: [] }>()
 
 const { change, retry, useForAll } = usePictures()
+const panel = useTemplateRef('panel')
+let last: Promise<unknown> = Promise.resolve()
+const apply = (s: Partial<Settings>, ids: string[]) => { last = Promise.all([last, change(ids[0]!, s)]) }
+defineExpose({ keep: () => { panel.value?.flush(); return last } })
 const { get } = useStudio()
 const { sizeText, unit } = useUnits()
 const p = computed(() => props.picture)
@@ -41,7 +45,7 @@ const LINK = 'font-semibold underline'
       <p v-if="(p.pieces ?? 0) > 1" class="text-[13px] text-soft">A thicker outline can join the pieces. Or erase the loose bits. Are they separate things? <button type="button" :class="LINK" @click="$emit('go', 'split')">Split them</button></p>
       <BaseTag v-if="p.missing.length && !p.strokes_count" kind="maybe">Part may be missing. <button type="button" :class="LINK" @click="$emit('go', 'fix')">Have a look</button></BaseTag>
     </div>
-    <PanelSticker :settings="[p.settings]" :ids="[p.id]" @change="(s, ids) => change(ids[0]!, s)" />
+    <PanelSticker ref="panel" :settings="[p.settings]" :ids="[p.id]" @change="apply" />
     <EditorFoot>
       <UButton v-if="many" :icon="AllIcon" label="Use these for all stickers" @click="useForAll(p)" />
       <UButton :icon="CutLineIcon" label="Download the cut line (SVG)" :disabled="!ready" @click="get((w) => api.cutLine(p.id, w))" />

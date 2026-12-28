@@ -312,7 +312,7 @@ useDesk({
 })
 
 /** Enter presses the button that has the focus. Not one that is chosen already, such as the brush or this tool. */
-const presses = (e: KeyboardEvent) => onButton(e) && !(e.target as Element).closest('.stage, [role=radio], nav [aria-pressed=true]')
+const presses = (e: KeyboardEvent) => onButton(e) && !(e.target as Element).closest('.stage, nav [aria-pressed=true], [data-tools] [aria-pressed=true]')
 function keys(e: KeyboardEvent) {
   if (saving.value) return
   const k = e.key.toLowerCase()
@@ -359,11 +359,15 @@ async function keep(): Promise<boolean> {
   else steps.value = mine
   return ok
 }
-async function done() {
+/** For when something else is chosen: this tool stays if it does not work. */
+async function finish(): Promise<boolean> {
   saving.value = true
-  if (await keep()) emit('done')
+  const ok = await keep()
   saving.value = false
+  return ok
 }
+const done = async () => { if (await finish()) emit('done') }
+defineExpose({ keep: finish })
 async function original() {
   const yes = await ask({
     title: 'Put the original back?', text: 'All touch-ups of this picture go, also the ones from before. Settings and the cutout brush stay.',
@@ -402,11 +406,11 @@ onBeforeUnmount(() => {
   clearTimeout(timer)
   round++
   if (!changed.value) return
-  void keep().then((ok) => {
+  closes(id, keep().then((ok) => {
     if (ok) return
     unsaved.delete(id)
     note('The touch-ups could not be kept.')
-  })
+  }))
 })
 
 const tools: Tool<Brush>[] = [

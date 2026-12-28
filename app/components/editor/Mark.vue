@@ -385,7 +385,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   cancelAnimationFrame(frameId)
-  void keep().finally(() => unsaved.delete(id))
+  closes(id, keep().finally(() => unsaved.delete(id)))
 })
 </script>
 

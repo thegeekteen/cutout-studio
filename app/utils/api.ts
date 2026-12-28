@@ -6,7 +6,8 @@ import type { Box, Change, Extra, Frame, Health, Kind, Listing, Mark, Options, P
 
 let worker: Worker | null = null
 let next = 1
-const waiting = new Map<number, { yes: (v: never) => void; no: (e: Error) => void; step?: (f: number) => void }>()
+const waiting = new Map<number, { yes: (v: never) => void; no: (e: Error) => void; over: Promise<unknown>; step?: (f: number) => void }>()
+const ELSEWHERE = 'Cutout Studio is open in another tab.'
 
 /** Only one tab at a time may do this: two would overwrite each other's work. */
 export function startWork() {
@@ -20,14 +21,27 @@ export function startWork() {
     if ('error' in data) w.no(new Error(data.error))
     else w.yes(data.done as never)
   }
-  worker.onerror = (e) => {
-    for (const w of waiting.values()) w.no(new Error(`Something went wrong. Reload the page to go on. (${e.message || 'the app stopped'})`))
-    waiting.clear()
-  }
+  worker.onerror = (e) => noAnswer(`Something went wrong. Reload the page to go on. (${e.message || 'the app stopped'})`)
+}
+function noAnswer(why: string) {
+  for (const w of waiting.values()) w.no(new Error(why))
+  waiting.clear()
 }
 export function stopWork() {
   worker?.terminate()
   worker = null
+  noAnswer(ELSEWHERE) // whoever still waits would wait for ever
+}
+
+/** Comes back when every change is saved, also the ones that follow from these. Not for ever, and not for files that are being made. */
+export async function workDone(most = 8000) {
+  const late = new Promise<true>((r) => setTimeout(r, most, true))
+  for (;;) {
+    const open = [...waiting.values()].filter((w) => !w.step).map((w) => w.over)
+    if (!open.length || (await Promise.race([Promise.all(open), late])) === true) return
+    // what comes next is asked for right after an answer; a timer would take a second in a tab that is not looked at
+    await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) })
+  }
 }
 
 /** Vue's reactive objects cannot be sent to a worker. Files and arrays of numbers can. */
@@ -43,9 +57,11 @@ export interface Progress { step?: Step; stop?: AbortSignal }
 /** With `step`, the method in the worker gets one too, after its other arguments. */
 function call<T>(method: string, args: unknown[] = [], { step, stop }: Progress = {}): Promise<T> {
   return new Promise<T>((yes, no) => {
-    if (!worker) return no(new Error('Cutout Studio is open in another tab.'))
+    if (!worker) return no(new Error(ELSEWHERE))
     const id = next++
-    waiting.set(id, { yes, no, step })
+    let end = () => {}
+    const over = new Promise<void>((r) => { end = r })
+    waiting.set(id, { yes: (v) => { yes(v); end() }, no: (e) => { no(e); end() }, over, step })
     worker.postMessage({ id, method, args: args.map(plain), steps: !!step } satisfies Call)
     stop?.addEventListener('abort', () => {
       if (!waiting.delete(id)) return

@@ -3,7 +3,8 @@ const { unit } = useUnits()
 
 const props = defineProps<{ settings: Settings[]; ids: string[] }>()
 const emit = defineEmits<{ change: [Partial<Settings>, string[]] }>()
-const { mine, set } = usePanel<Settings>(props, (s, ids) => emit('change', s, ids), () => showSize())
+const { mine, set, flush } = usePanel<Settings>(props, (s, ids) => emit('change', s, ids), () => showSize())
+defineExpose({ flush })
 
 const sizeText = ref('')
 watch(unit, () => showSize())

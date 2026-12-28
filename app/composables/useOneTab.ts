@@ -1,4 +1,3 @@
-
 const LOCK = 'cutout-studio'
 
 /** One tab at a time works on the projects; another one can take over. */
@@ -10,28 +9,35 @@ export function useOneTab() {
     return { here, take: () => {} }
   }
 
+  const { state } = useStudio()
   const tabs = new BroadcastChannel(LOCK)
-  function work() {
-    void navigator.locks.request(LOCK, async () => {
+  let asked = false // in line for the lock, or holding it
+  async function work(wait: boolean) {
+    if (asked) return
+    asked = true
+    await navigator.locks.request(LOCK, { ifAvailable: !wait }, async (free) => {
+      if (!free) return
+      const over = new Promise<void>((done) => { tabs.onmessage = () => done() })
+      state.notes = [] // from before it was elsewhere
       startWork()
       here.value = 'working'
-      await new Promise<void>((over) => {
-        tabs.onmessage = () => over()
-      })
+      await over
+      // first the open editor goes, which sends what it has not saved yet; only then the other tab may start
+      here.value = 'elsewhere'
+      await nextTick()
+      await workDone()
       stopWork()
       tabs.onmessage = null
-      here.value = 'elsewhere'
     })
+    asked = false
+    here.value = 'elsewhere'
   }
-  void navigator.locks.query().then((l) => {
-    if (l.held?.some((h) => h.name === LOCK)) here.value = 'elsewhere'
-    else work()
-  })
+  void work(false)
   return {
     here,
     take() {
       tabs.postMessage('mine')
-      work()
+      void work(true)
     },
   }
 }

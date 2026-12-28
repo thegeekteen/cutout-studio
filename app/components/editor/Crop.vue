@@ -192,7 +192,7 @@ const watcher = new ResizeObserver(([e]) => Object.assign(room, { w: e!.contentR
 onMounted(() => watcher.observe(stage.value!))
 onBeforeUnmount(() => {
   watcher.disconnect()
-  void keep()
+  closes(id, keep())
 })
 </script>
 
@@ -218,7 +218,7 @@ onBeforeUnmount(() => {
     <div class="grid grid-cols-2 gap-1.5">
       <UButton :icon="TurnLeftIcon" label="Turn left" class="px-2" @click="turnLeft" />
       <UButton :icon="TurnRightIcon" label="Turn right" class="px-2" @click="turnRight" />
-      <UButton :icon="MirrorIcon" label="Flip sideways" class="px-2" @click="mirror" />
+      <UButton :icon="MirrorIcon" label="Flip sideways" class="gap-1 px-1" @click="mirror" />
       <UButton :icon="UpsideDownIcon" label="Flip over" class="px-2" @click="upsideDown" />
     </div>
     <BaseAmount v-model="tilt" label="Straighten" middle :min="-TILT" :max="TILT" :step="0.5" :reset="0" :text="`${tilt.toFixed(1)}°`" />

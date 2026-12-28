@@ -6,8 +6,7 @@ const { get, making, state } = useStudio()
 const { svgToo } = useSheets()
 
 const props = defineProps<{ project: Project }>()
-const emit = defineEmits<{ gone: [] }>()
-const { toProject } = useWhere()
+const { projectId, toProject, toProjects } = useWhere()
 
 async function again() {
   const from = state.project
@@ -15,7 +14,7 @@ async function again() {
   if (copy && from && from === state.project) toProject(copy.id) // from inside a project: go on in the copy
 }
 async function away() {
-  if (await removeProject(props.project)) emit('gone')
+  if ((await removeProject(props.project)) && projectId.value === props.project.id) toProjects()
 }
 
 const items = computed<DropdownMenuItem[]>(() => [

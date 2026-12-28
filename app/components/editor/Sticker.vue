@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { remove, rename } = usePictures()
+const { remove, rename, settled } = usePictures()
 const { get } = useStudio()
 
 const props = defineProps<{ picture: Sticker; many: boolean }>()
@@ -14,6 +14,23 @@ const shown = ref({ src: image(p.value, 'thumb'), w: 5, h: (5 * p.value.input[1]
 watch(p, (q) => {
   if (q.status === 'ready') shown.value = { src: image(q, 'preview'), w: q.width_in ?? 0, h: q.height_in ?? 0 }
 }, { immediate: true, deep: true })
+const sizer = useTemplateRef('sizer'), toucher = useTemplateRef('toucher'), cutter = useTemplateRef('cutter')
+/** Saves what the open tool still has. False when that did not work: the tool then stays, with what is in it. */
+async function kept(): Promise<boolean> {
+  await sizer.value?.keep()
+  if ((await toucher.value?.keep()) === false || (await cutter.value?.keep()) === false) return false
+  await whenClosed(p.value.id)
+  return true
+}
+async function go(to: typeof tab.value) {
+  if ((await kept()) && (ready.value || to === 'sticker')) tab.value = to
+}
+async function download() {
+  const q = p.value
+  if (!(await kept())) return
+  await settled(q) // touch-ups make it once more from the start
+  if (q.status === 'ready') get((w) => api.download(q.id, w))
+}
 const working = computed(() => (ready.value || p.value.status === 'failed' ? '' : p.value.step ? steps[p.value.step] : 'Waiting'))
 
 useKeys((e) => {
@@ -35,10 +52,10 @@ const tabs = computed((): EditorTab[] => [
 </script>
 
 <template>
-  <EditorShell :name="p.name" what="sticker" back="Stickers" :tabs="tabs" :tab="tab" :many="many" :ready="ready" :rename="(name) => rename(p.id, name)" @close="$emit('close')" @step="(by) => $emit('step', by)" @go="(t) => (tab = t as typeof tab)" @download="get((w) => api.download(p.id, w))">
-    <EditorTouch v-if="tab === 'touch'" :picture="p" @done="tab = 'sticker'" />
-    <EditorCutout v-else-if="tab === 'fix'" :picture="p" />
+  <EditorShell :name="p.name" what="sticker" back="Stickers" :tabs="tabs" :tab="tab" :many="many" :ready="ready" :rename="(name) => rename(p.id, name)" @close="$emit('close')" @step="(by) => $emit('step', by)" @go="(t) => go(t as typeof tab)" @download="download">
+    <EditorTouch v-if="tab === 'touch'" ref="toucher" :picture="p" @done="tab = 'sticker'" />
+    <EditorCutout v-else-if="tab === 'fix'" ref="cutter" :picture="p" />
     <EditorSplit v-else-if="tab === 'split'" :picture="p" @done="$emit('split')" @fix="tab = 'fix'" />
-    <EditorSize v-else :picture="p" :shown="shown" :working="working" :many="many" @go="(t) => (tab = t)" @remove="away" />
+    <EditorSize v-else ref="sizer" :picture="p" :shown="shown" :working="working" :many="many" @go="go" @remove="away" />
   </EditorShell>
 </template>

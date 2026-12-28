@@ -318,6 +318,7 @@ const leaving = () => {
 onMounted(async () => {
   document.addEventListener('visibilitychange', leaving)
   watcher.observe(stage.value!)
+  await whenClosed(props.id)
   const s = await attempt(() => api.sheet(props.id))
   if (!s) return emit('close')
   take(s)
@@ -326,7 +327,9 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', leaving)
   watcher.disconnect()
-  save().finally(() => unsaved.delete(props.id))
+  if (saving.value === 'failed') saving.value = 'waiting' // once more
+  const { id } = props
+  closes(id, save().finally(() => unsaved.delete(id)))
 })
 </script>
 

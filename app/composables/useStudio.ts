@@ -77,12 +77,12 @@ let edits = 0
 
 /** Something was changed here without `edit`: a list that is on its way is old. */
 const edited = () => { edits++ }
-let pending = 0
+const pending = ref(0) // changes on their way
 async function edit<T>(job: () => Promise<T>, done: (r: T) => void) {
   edits++
-  pending++
+  pending.value++
   const r = await attempt(job)
-  pending--
+  pending.value--
   edits++
   if (r !== undefined) done(r)
 }
@@ -111,7 +111,7 @@ async function poll() {
     const there = projects.some((q) => q.id === project)
     const lists = there ? await Promise.all([api.list(project), api.sheets(project)]) : null
     if (mine !== round) return
-    if (before === edits && !pending) {
+    if (before === edits && !pending.value) {
       state.projects = projects
       if (lists) {
         take(lists[0])
@@ -154,6 +154,6 @@ async function choose(o: Partial<Options>) {
 }
 
 const all = {
-  state, note, dismiss, attempt, making, made, get, unsaved, chosen, beforehand, gone, put, edit, edited, take, poll, waiting, enter, choose,
+  state, note, dismiss, attempt, making, made, get, unsaved, pending, chosen, beforehand, gone, put, edit, edited, take, poll, waiting, enter, choose,
 }
 export const useStudio = () => all

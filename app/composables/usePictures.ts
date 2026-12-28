@@ -110,6 +110,15 @@ async function touch(id: string, patches: Patch[] | null): Promise<boolean> {
   return ok
 }
 
+/** Comes back when nothing is being made of it any more. */
+const settled = (p: Picture) => new Promise<void>((done) => {
+  const stop = watch(() => p.status, (s) => {
+    if (s !== 'ready' && s !== 'failed') return
+    done()
+    void nextTick(() => stop())
+  }, { immediate: true })
+})
+
 const retry = (id: string) => edit(() => api.retry(id), put)
 
 /** The settings of one picture for all others of its kind. */
@@ -183,7 +192,7 @@ async function doAgain(pictures: Picture[]) {
 }
 
 const all = {
-  addFiles, changeSome, changeNew, change, setFrame, autoLight, setExtras, setBack, rename, nothingMissing, notMissing, touch, retry, useForAll,
+  addFiles, changeSome, changeNew, change, setFrame, autoLight, setExtras, setBack, rename, nothingMissing, notMissing, touch, settled, retry, useForAll,
   makeSticker, split, sheetsWith, remove, doAgain,
 }
 export const usePictures = () => all

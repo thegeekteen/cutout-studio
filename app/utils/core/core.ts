@@ -199,7 +199,11 @@ export class Core {
   async again(ids: string[]) {
     await Promise.all(this.some(ids).map((p) => this.studio.again(p)))
   }
-  strokes = async (id: string): Promise<{ strokes: Stroke[] }> => ({ strokes: this.studio.get(id).saved.strokes })
+  /** After what is being saved: an editor that opens again at once would go on from the old ones. */
+  async strokes(id: string): Promise<{ strokes: Stroke[] }> {
+    const p = this.studio.get(id)
+    return p.alone(async () => ({ strokes: p.saved.strokes }))
+  }
   async paint(id: string, strokes: Stroke[]) {
     const p = this.ready(id)
     if (p.kind === 'photo' && !p.facts.cut) throw new Refused('The background of this photo was not removed.')
@@ -208,7 +212,10 @@ export class Core {
     return p.public()
   }
 
-  extras = async (id: string): Promise<Extra[]> => this.studio.get(id).saved.extras ?? []
+  async extras(id: string): Promise<Extra[]> {
+    const p = this.studio.get(id)
+    return p.alone(async () => p.saved.extras ?? [])
+  }
   async setExtras(id: string, extras: Extra[]) {
     const p = this.studio.get(id)
     await this.studio.setExtras(p, extras)

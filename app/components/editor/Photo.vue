@@ -2,7 +2,7 @@
 import type { PhotoSettings } from '~/types' // by name: the browser has another one
 import { plain } from '~/utils/core/light'
 
-const { change, makeSticker, remove, rename, retry, useForAll } = usePictures()
+const { change, makeSticker, remove, rename, retry, settled, useForAll } = usePictures()
 const { get } = useStudio()
 
 const props = defineProps<{ picture: Photo; many: boolean }>()
@@ -11,24 +11,28 @@ const emit = defineEmits<{ close: []; step: [number]; sticker: [] }>()
 const p = computed(() => props.picture)
 type Tab = 'look' | 'crop' | 'light' | 'mark' | 'touch' | 'fix'
 const tab = ref<Tab>('look')
-const cropper = useTemplateRef('cropper'), lighter = useTemplateRef('lighter'), marker = useTemplateRef('marker'), panel = useTemplateRef('panel')
+const cropper = useTemplateRef('cropper'), lighter = useTemplateRef('lighter'), marker = useTemplateRef('marker'), toucher = useTemplateRef('toucher'), cutter = useTemplateRef('cutter'), panel = useTemplateRef('panel')
 let last: Promise<unknown> = Promise.resolve()
 const apply = (s: Partial<PhotoSettings>, ids: string[]) => { last = Promise.all([last, change(ids[0]!, s)]) }
-/** What is chosen here is saved. The other tabs would still show the old one before that. */
-async function kept() {
+/** What is chosen here is saved. The other tabs would still show the old one before that. False: a tool could not save, and stays. */
+async function kept(): Promise<boolean> {
   panel.value?.flush()
   lighter.value?.keep()
   await cropper.value?.keep()
   await marker.value?.keep()
+  if ((await toucher.value?.keep()) === false || (await cutter.value?.keep()) === false) return false
   await last
+  await whenClosed(p.value.id)
+  return true
 }
 async function go(to: Tab) {
-  await kept()
-  if (ready.value || to === 'look') tab.value = to
+  if ((await kept()) && (ready.value || to === 'look')) tab.value = to
 }
 async function download() {
-  await kept()
-  get((w) => api.download(p.value.id, w))
+  const q = p.value
+  if (!(await kept())) return
+  await settled(q) // the models may have to work on it again
+  if (q.status === 'ready') get((w) => api.download(q.id, w))
 }
 const canFix = computed(() => p.value.editor_width !== null)
 const ready = computed(() => p.value.status === 'ready')
@@ -78,8 +82,8 @@ const LINK = 'font-semibold underline'
     <EditorCrop v-if="tab === 'crop'" ref="cropper" :picture="p" />
     <EditorLight v-else-if="tab === 'light'" ref="lighter" :picture="p" @change="apply" />
     <EditorMark v-else-if="tab === 'mark'" ref="marker" :picture="p" />
-    <EditorTouch v-else-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
-    <EditorCutout v-else-if="tab === 'fix'" :picture="p" />
+    <EditorTouch v-else-if="tab === 'touch'" ref="toucher" :picture="p" @done="tab = 'look'" />
+    <EditorCutout v-else-if="tab === 'fix'" ref="cutter" :picture="p" />
     <template v-else>
       <EditorCompare :before="image(p, 'before')" :after="after" :frame="p.frame" :input="p.input" :size="p.output" :edge="p.edge" :same="same" :working="working" :progress="p.progress" />
       <EditorSide>

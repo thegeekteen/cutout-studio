@@ -6,6 +6,8 @@ function common<S extends object>(all: S[]): Partial<S> {
   return out
 }
 
+let panels = 0
+
 /** What a settings panel does: shows changes at once, and sends them on after a short wait. */
 export function usePanel<S extends object>(
   props: { settings: S[]; ids: string[] }, send: (change: Partial<S>, ids: string[]) => void, shown: () => void = () => {},
@@ -14,16 +16,20 @@ export function usePanel<S extends object>(
   let unsent: Partial<S> = {}
   let whose = props.ids
   let timer = 0
+  const { unsaved } = useStudio()
+  const name = `panel ${++panels}`
 
   function flush() {
     clearTimeout(timer)
     if (Object.keys(unsent).length) send(unsent, whose)
     unsent = {}
+    unsaved.delete(name)
   }
   function set(change: Partial<S>, wait = 0) {
     whose = props.ids // a change belongs to what was ticked when it was made
     Object.assign(mine, change)
     Object.assign(unsent, change)
+    unsaved.add(name)
     clearTimeout(timer)
     timer = window.setTimeout(flush, wait)
   }

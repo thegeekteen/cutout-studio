@@ -272,23 +272,31 @@ watch([hint, open], draw)
 
 let timer = 0
 let running: Promise<void> | null = null
+const { id } = props.picture
 function save() {
   saving.value = 'waiting'
   clearTimeout(timer)
   timer = window.setTimeout(send, 500)
 }
-async function send() {
+function send(): Promise<void> {
   clearTimeout(timer)
-  if (running) return // it looks again when it finishes
-  while (saving.value === 'waiting') {
-    saving.value = 'busy'
-    let ok = false
-    running = edit(() => api.paint(props.picture.id, strokes.value), (p) => { put(p); ok = true })
-    await running
-    running = null
-    if ((saving.value as string) === 'busy') saving.value = ok ? '' : 'failed'
-  }
+  if (!running && saving.value !== 'waiting') return Promise.resolve()
+  return (running ??= (async () => {
+    while (saving.value === 'waiting') {
+      saving.value = 'busy'
+      let ok = false
+      await edit(() => api.paint(id, strokes.value), (p) => { put(p); ok = true })
+      if ((saving.value as string) === 'busy') saving.value = ok ? '' : 'failed'
+    }
+  })().finally(() => { running = null }))
 }
+/** Comes back when everything is saved, or could not be. */
+async function keep(): Promise<boolean> {
+  if (saving.value === 'failed') saving.value = 'waiting'
+  await send()
+  return !saving.value
+}
+defineExpose({ keep })
 
 useDesk({ undo, redo, canUndo: computed(() => !!strokes.value.length), canRedo: computed(() => !!undone.value.length), saving, save })
 
@@ -320,7 +328,7 @@ onMounted(async () => {
   await attempt(async () => {
     const p = props.picture
     const [source, base, smart, saved] = await Promise.all([
-      loadPicture(image(p, 'source')), loadPicture(image(p, 'base')), loadPicture(image(p, 'smart')), api.strokes(p.id)])
+      loadPicture(image(p, 'source')), loadPicture(image(p, 'base')), loadPicture(image(p, 'smart')), api.strokes(id)])
     painter = new Painter({ source, base, smart })
     strokes.value = saved.strokes
     painter.replay(strokes.value)
@@ -332,8 +340,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   removeEventListener('blur', leave)
   cancelAnimationFrame(frame)
-  const { id } = props.picture
-  send().finally(() => unsaved.delete(id))
+  closes(id, keep().finally(() => unsaved.delete(id)))
 })
 
 const tools: Tool<Brush>[] = [
