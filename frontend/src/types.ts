@@ -72,6 +72,18 @@ export interface Stroke {
   area?: boolean // the points go around the area
 }
 
+/** One of several subjects in a picture. Its number is its place in the list, from 1. */
+export interface Section {
+  box: Box // in pixels of the editor
+  area: number
+  on: boolean // large enough to be a sticker, or drawn
+}
+export interface Sections {
+  revision: number // of the picture they were found in
+  parts: Section[]
+  map: { w: number; h: number; d: Uint8Array } // the number of the part at each pixel
+}
+
 export interface SheetItem {
   id: string
   picture: string

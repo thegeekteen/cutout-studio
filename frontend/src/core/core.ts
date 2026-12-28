@@ -1,11 +1,12 @@
-import type { Box, Change, Health, Kind, Listing, Picture as Public, Project as PublicProject, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
+import type { Box, Change, Health, Kind, Listing, Picture as Public, Project as PublicProject, Sections, Settings, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
 import * as backup from './backup'
 import { type Files, Refused } from './files'
 import { DPI } from './imaging'
 import type { LIMITS, Pool } from './jobs'
 import { type Project, Projects } from './project'
 import { type Sheet, Sheets } from './sheet'
-import { freeName, merged, type Models, type Picture, Studio } from './studio'
+import type { Line } from './split'
+import { freeName, merged, type Models, type Picture, SIZES, Studio } from './studio'
 import { type Entry, unzip, zip } from './zip'
 
 /** A file for the user. */
@@ -121,6 +122,39 @@ export class Core {
     const p = this.studio.get(id)
     if (p.kind !== 'photo') throw new Refused('This is a sticker already.')
     return this.here(await this.studio.stickerOf(p, this.projects.get(p.saved.project!).defaults.sticker))
+  }
+  /** The several subjects in a sticker. What is inside a line counts as one. */
+  async sections(id: string, lines: Line[]): Promise<Sections> {
+    const p = this.ready(id, 'sticker')
+    return p.alone(async () => {
+      const { revision, strokes } = this.ready(id).saved
+      return { revision, ...(await this.pool.run('sections', id, strokes, lines)) }
+    })
+  }
+  /** Each group of parts becomes a new sticker. The old one stays. */
+  async split(id: string, revision: number, lines: Line[], groups: number[][]) {
+    const p = this.ready(id, 'sticker')
+    const made = await p.alone(async () => {
+      if (this.ready(id).saved.revision !== revision) throw new Refused('This picture has changed. Look at the parts again.')
+      return this.pool.run('pieces', id, p.facts, p.saved.strokes, lines, groups, SIZES.editor)
+    })
+    const project = p.saved.project!
+    const taken = new Set(this.studio.of(project).filter((q) => q.kind === 'sticker').map((q) => q.saved.name.toLowerCase()))
+    const pictures: Public[] = []
+    const rejected: { name: string; reason: string }[] = []
+    let n = 0
+    for (const { data, strokes } of made) {
+      let name: string
+      do name = `${p.saved.name.slice(0, 76)} ${++n}`
+      while (taken.has(name.toLowerCase()))
+      try {
+        pictures.push(await this.here(await this.studio.add(`${name}.png`, data, 'sticker', project, p.saved.settings as Settings, strokes)))
+      } catch (e) {
+        if (!(e instanceof Refused)) throw e
+        rejected.push({ name, reason: e.message })
+      }
+    }
+    return { pictures, rejected }
   }
   /** Also cancels: a picture still in the queue, or being worked on, just goes away. */
   async remove(ids: string[]) {

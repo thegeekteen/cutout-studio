@@ -1,5 +1,5 @@
 import type { Answer, Call } from './core/core.worker'
-import type { Box, Change, Health, Kind, Listing, Options, Picture, Project, Sheet, SheetBrief, SheetChange, Stroke } from './types'
+import type { Box, Change, Health, Kind, Listing, Options, Picture, Project, Sections, Sheet, SheetBrief, SheetChange, Stroke } from './types'
 export * from './types'
 
 // Everything is done in a worker, so the page stays quick. This is the page's side of it.
@@ -74,6 +74,9 @@ export const api = {
   again: (ids: string[]) => call<void>('again', [ids]),
   strokes: (id: string) => call<{ strokes: Stroke[] }>('strokes', [id]),
   paint: (id: string, strokes: Stroke[]) => call<Picture>('paint', [id, strokes]),
+  sections: (id: string, lines: [number, number][][]) => call<Sections>('sections', [id, lines]),
+  split: (id: string, revision: number, lines: [number, number][][], groups: number[][]) =>
+    call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('split', [id, revision, lines, groups]),
   sheets: (project: string) => call<SheetBrief[]>('listSheets', [project]),
   sheet: (id: string) => call<Sheet>('sheet', [id]),
   newSheet: (project: string, ids: string[], paper: string) => call<Sheet>('newSheet', [project, ids, paper]),

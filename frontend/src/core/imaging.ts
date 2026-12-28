@@ -192,7 +192,7 @@ export function missingParts(a: Plane, c: Colours): Box[] {
 // ---------- brush ----------
 
 /** Calls `paint` with how much of each pixel the stroke covers. `k` turns editor pixels into master pixels. */
-function cover(w: number, h: number, s: Stroke, k: number, paint: (i: number, much: number) => void) {
+export function cover(w: number, h: number, s: Stroke, k: number, paint: (i: number, much: number) => void) {
   if (s.box) {
     const [x0, y0, x1, y1] = s.box.map((v) => Math.round(v * k)) as Box
     for (let y = Math.max(y0, 0); y < Math.min(y1, h); y++) for (let x = Math.max(x0, 0); x < Math.min(x1, w); x++) paint(y * w + x, 1)

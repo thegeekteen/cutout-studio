@@ -239,14 +239,14 @@ export class Studio {
     return freeName(name, this.of(project).filter((p) => p !== but && p.kind === kind).map((p) => p.saved.name))
   }
 
-  async add(filename: string, data: Blob, kind: Kind, project: string, settings: Settings | PhotoSettings): Promise<Picture> {
+  async add(filename: string, data: Blob, kind: Kind, project: string, settings: Settings | PhotoSettings, strokes: Stroke[] = []): Promise<Picture> {
     const id = newId()
     const added = Math.max(now(), ...this.names.values(), 0) + 1e-6
     this.names.set(id, added)
     try {
       const facts = await this.pool.run('take', id, data, kind, this.limits)
       const name = this.freeName(cleanName(filename.replace(/\.[^.]*$/, '')), project, kind)
-      return await this.keep(this.fresh({ id, project, kind, name, added, settings: { ...settings }, facts }))
+      return await this.keep(this.fresh({ id, project, kind, name, added, settings: { ...settings }, strokes, facts }))
     } catch (e) {
       await this.files.remove(`pictures/${id}`)
       throw e

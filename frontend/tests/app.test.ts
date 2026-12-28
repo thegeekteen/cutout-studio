@@ -621,6 +621,90 @@ test('a whole project in one zip', async () => {
   await expect(core.downloadProject(await project('Empty'), false)).rejects.toThrow(/Nothing is finished/)
 }, 60000)
 
+// ---------- splitting ----------
+
+describe('several subjects in one picture', () => {
+  const RED: Colour = [200, 20, 20, 255], PINK: Colour = [220, 60, 90, 255], WHITE: Colour = [255, 255, 255, 255]
+  // two blocks whose boxes overlap, a bit that floats beside the first, and a small mark
+  const pair = (back = WHITE) => encode(draw(800, 600, back, [RED, 60, 60, 260, 400], [RED, 260, 340, 420, 400], [PINK, 320, 80, 620, 300], [RED, 266, 100, 290, 140], [RED, 100, 540, 130, 570]))
+  const has = (p: Pixels, [r, g, b]: Colour) => {
+    let n = 0
+    for (let i = 0; i < p.data.length; i += 4) n += +(p.data[i + 3]! > 200 && Math.hypot(p.data[i]! - r, p.data[i + 1]! - g, p.data[i + 2]! - b) < 20)
+    return n
+  }
+
+  test('each one becomes a sticker without its neighbours', async () => {
+    const p = await done('Six faces v1.2.png', await pair())
+    await core.change(p.id, { settings: { outline: false, size_in: 3 } })
+    const s = await core.sections(p.id, [])
+    expect(s.parts.map((q) => q.on)).toEqual([true, true, false])
+    near(s.parts[0]!.box[2], 420, 3) // with its lower arm, which reaches below the other one
+    expect(s.map.d[110 * s.map.w + 271]).toBe(1) // the floating bit went with its neighbour
+    const r = await core.split(p.id, s.revision, [], [[1], [2]])
+    expect([r.pictures.map((q) => q.name), r.rejected]).toEqual([['Six faces v1.2 1', 'Six faces v1.2 2'], []])
+    const [a, b] = await Promise.all(r.pictures.map((q) => wait(q.id)))
+    expect((a!.settings as Settings).size_in).toBe(3)
+    const [x, y] = [await opened(await core.download(a!.id)), await opened(await core.download(b!.id))]
+    expect(has(x, RED)).toBeGreaterThan(10000)
+    expect(has(x, PINK)).toBe(0)
+    expect(has(y, PINK)).toBeGreaterThan(10000)
+    expect(has(y, RED)).toBe(0)
+    near(y.width / y.height, 300 / 220, 0.03)
+    expect(await opened((await files.read(`pictures/${a!.id}/input.png`))!).then((i) => has(i, PINK))).toBe(0)
+    expect((await core.list(here)).pictures.map((q) => q.name)).toEqual(['Six faces v1.2', 'Six faces v1.2 1', 'Six faces v1.2 2'])
+    const more = await core.split(p.id, s.revision, [], [[1, 2]])
+    expect(more.pictures[0]!.name).toBe('Six faces v1.2 3')
+    const both = await opened(await core.download((await wait(more.pictures[0]!.id)).id))
+    expect([has(both, RED) > 5000, has(both, PINK) > 5000]).toEqual([true, true])
+  }, 30000)
+
+  test('a line separates what touches', async () => {
+    const p = await done('a.png', await encode(draw(800, 600, WHITE, [RED, 100, 100, 400, 500], [PINK, 400, 150, 700, 450])))
+    expect((await core.sections(p.id, [])).parts).toHaveLength(1)
+    const line: [number, number][] = [[400, 120], [740, 120], [740, 480], [400, 480]]
+    const s = await core.sections(p.id, [line])
+    expect(s.parts.map((q) => q.on)).toEqual([true, true])
+    const r = await core.split(p.id, s.revision, [line], [[2]])
+    const got = await opened(await core.download((await wait(r.pictures[0]!.id)).id))
+    expect(has(got, PINK)).toBeGreaterThan(10000)
+    expect(has(got, RED)).toBe(0)
+  }, 30000)
+
+  test('its own transparency stays', async () => {
+    models.jobs.length = 0
+    const p = await done('a.png', await pair([0, 0, 0, 0]))
+    const s = await core.sections(p.id, [])
+    const r = await core.split(p.id, s.revision, [], [[2]])
+    const q = await wait(r.pictures[0]!.id)
+    expect(models.jobs).not.toContain('mask')
+    expect(has(await opened(await core.download(q.id)), RED)).toBe(0)
+  }, 30000)
+
+  test('brush work goes along', async () => {
+    const BLACK: Colour = [10, 10, 10, 255] // the "model" misses it
+    const p = await done('a.png', await encode(draw(800, 600, WHITE, [RED, 60, 60, 300, 400], [PINK, 400, 80, 620, 300], [BLACK, 620, 200, 700, 240])))
+    await core.paint(p.id, [
+      { mode: 'restore', smart: true, radius: 24, points: [[610, 220], [690, 220]] },
+      { mode: 'erase', smart: false, radius: 1, points: [[50, 300], [310, 300], [310, 410], [50, 410]], area: true },
+    ])
+    const s = await core.sections(p.id, [])
+    const r = await core.split(p.id, s.revision, [], [[1], [2]])
+    const [a, b] = await Promise.all(r.pictures.map((q) => wait(q.id)))
+    near(a!.width_in! / a!.height_in!, 1, 0.05)
+    expect(a!.strokes_count).toBe(1)
+    expect(has(await opened(await core.download(b!.id)), BLACK)).toBeGreaterThan(1000)
+  }, 30000)
+
+  test('not when the picture has changed, or for parts that are not there', async () => {
+    const p = await done('a.png', await pair())
+    const s = await core.sections(p.id, [])
+    for (const g of [[], [[]], [[9]]]) await expect(core.split(p.id, s.revision, [], g)).rejects.toThrow(/not there/)
+    await core.paint(p.id, [{ mode: 'erase', smart: false, radius: 20, points: [[100, 100]] }])
+    await expect(core.split(p.id, s.revision, [], [[1]])).rejects.toThrow(/has changed/)
+    expect((await core.list(here)).pictures).toHaveLength(1)
+  })
+})
+
 // ---------- backup ----------
 
 describe('backup', () => {

@@ -6,6 +6,7 @@ import * as im from './imaging'
 import { alphaOf, type Box, blank, crop, over, type Pixels, type Plane, plane, type Size, where } from './pixels'
 import { encode } from './png'
 import { resize } from './resize'
+import { cutOut, type Line, sections, strokesFor } from './split'
 import { turn } from './turn'
 
 // The heavy steps on one picture. They run in workers, several at a time, and leave their results in files.
@@ -109,6 +110,13 @@ async function shape(files: Files, id: string, kind: Kind, facts: Facts, strokes
   return [art.width, art.height] as Size
 }
 
+/** The several subjects in a cutout, with the brush work, at the size of the editor. */
+async function found(files: Files, id: string, strokes: Stroke[], lines: Line[]) {
+  let base = await open(files, at(id, 'editor_base.png'))
+  if (strokes.length) base = im.applyStrokes(await open(files, at(id, 'editor_source.png')), base, alphaOf(await open(files, at(id, 'editor_smart.png'))), strokes, 1)
+  return sections(alphaOf(base), lines)
+}
+
 export const jobs = {
   /** A new file: checks it, and puts what the rest needs next to it. */
   async take(files: Files, id: string, file: Blob, kind: Kind, limits = LIMITS): Promise<Pick<Facts, 'own_alpha' | 'input'>> {
@@ -184,6 +192,22 @@ export const jobs = {
   },
 
   shape: (files: Files, id: string, kind: Kind, facts: Facts, strokes: Stroke[]) => shape(files, id, kind, facts, strokes),
+
+  sections: (files: Files, id: string, strokes: Stroke[], lines: Line[]) => found(files, id, strokes, lines),
+
+  /** Each group of parts as a file of its own, made of the picture as it came, with its brush work. */
+  async pieces(files: Files, id: string, facts: Facts, strokes: Stroke[], lines: Line[], groups: number[][], most = EDITOR) {
+    const { parts, map } = await found(files, id, strokes, lines)
+    if (!groups.length || groups.some((g) => !g.length || g.some((n) => !parts[n - 1]))) throw new Refused('Those parts are not there.')
+    const input = await open(files, at(id, 'input.png'))
+    const alpha = facts.own_alpha ? grey(await open(files, at(id, 'input_alpha.png'))) : null
+    const all: { data: Blob; strokes: Stroke[] }[] = []
+    for (const g of groups) {
+      const { out, box } = cutOut(input, alpha, map, g)
+      all.push({ data: await encode(out), strokes: strokesFor(strokes, map, g, facts.input, box, most) })
+    }
+    return all
+  },
 
   /** The preview, the number of pieces and the size. */
   async show(files: Files, id: string, content: Size | null, settings: Settings): Promise<Shown> {
