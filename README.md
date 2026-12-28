@@ -104,3 +104,37 @@ The storage belongs to the address: `localhost:8701` and another port or website
 - `./test.sh` runs the tests. The reference pictures in `frontend/tests/golden/` come from the first version of the app, which was in Python.
 - `frontend/bench/` is a speed test for other devices: `npx vite build --mode bench`.
 - `http://localhost:8701/?processor` leaves the graphics card alone.
+
+## Thanks
+
+Cutout Studio stands on the work of others, who gave it away for everyone to use. Thank you!
+
+**The AI models**
+
+| | What it does here | By | Licence |
+|---|---|---|---|
+| [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | Makes pictures larger and sharper. "Fast" is `realesr-general-x4v3`, "Best quality" is `RealESRGAN_x4plus`. | Xintao Wang, Liangbin Xie, Chao Dong and Ying Shan ([paper](https://arxiv.org/abs/2107.10833)) | BSD 3-Clause |
+| [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) | Finds the subject, so that the background can go. "Precise" is the general model, "Light" the general model with the small backbone. | Peng Zheng, Dehong Gao, Deng-Ping Fan, Li Liu, Jorma Laaksonen, Wanli Ouyang and Nicu Sebe ([paper](https://arxiv.org/abs/2401.03407)) | MIT |
+| [Swin Transformer](https://github.com/microsoft/Swin-Transformer) | The backbone inside BiRefNet. | Ze Liu and others at Microsoft ([paper](https://arxiv.org/abs/2103.14030)) | MIT |
+
+**In the page**
+
+- [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT) runs the models in the browser, on the graphics card or the processor.
+- [Vue](https://vuejs.org) (MIT) is what the page is built with.
+- [client-zip](https://github.com/Touffy/client-zip) (MIT) by David Junger makes the zip files.
+- [Figtree](https://github.com/erikdkennedy/figtree) (SIL Open Font License) by Erik Kennedy is the typeface, packed by [Fontsource](https://fontsource.org).
+
+**Methods**
+
+The code for these is our own, but the ideas are not:
+
+- Taking the old background out of the edge colours: Germer and others, "Fast Multi-Level Foreground Estimation" (2020), as in [PyMatting](https://github.com/pymatting/pymatting) (MIT).
+- Filling spots in "Touch up": Wexler and others, "Space-Time Completion of Video" (2007), and Barnes and others, "PatchMatch" (2009).
+- Cut lines: Suzuki and Abe for following the edge, Douglas and Peucker for leaving out points.
+- Resizing gives the same results as [Pillow](https://github.com/python-pillow/Pillow).
+
+**For building and testing**
+
+[PyTorch](https://pytorch.org), [spandrel](https://github.com/chaiNNer-org/spandrel) and [ONNX](https://onnx.ai) turn the models into what a browser can run. [Vite](https://vite.dev), [TypeScript](https://www.typescriptlang.org) and [Vitest](https://vitest.dev) build and test the page, [nginx](https://nginx.org) serves it.
+
+All of these stay under their own licences.
