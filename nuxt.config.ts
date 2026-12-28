@@ -23,7 +23,8 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: 'en' },
       viewport: 'width=device-width, initial-scale=1',
       meta: [{ name: 'theme-color', content: '#0c2624' }],
-      link: [{ rel: 'icon', href: '/icon.svg' }],
+      // the manifest makes it an app that can be installed; its icons are made from icon.svg
+      link: [{ rel: 'icon', href: '/icon.svg' }, { rel: 'manifest', href: '/manifest.json' }, { rel: 'apple-touch-icon', href: '/icon-apple.png' }],
       // before anything is drawn, so that the wrong colours never flash; composables/useAppearance.ts does the rest
       script: [{ innerHTML: `document.documentElement.dataset.scheme=localStorage.getItem('scheme')||'mat'`, tagPosition: 'head' }],
     },
