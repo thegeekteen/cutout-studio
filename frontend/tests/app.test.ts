@@ -8,7 +8,7 @@ import { resize } from '../src/core/resize'
 import { distance2, parts } from '../src/core/shapes'
 import { type Models, SIZES } from '../src/core/studio'
 import { unzip } from '../src/core/zip'
-import type { Extra, Frame, Kind, Patch, PhotoSettings, Picture, Project, Settings, SheetItem } from '../src/types'
+import type { Change, Extra, Frame, Kind, Patch, PhotoSettings, Picture, Project, Settings, SheetItem } from '../src/types'
 
 // The rules of the app, with stand-ins for the two models and storage in memory.
 
@@ -75,8 +75,8 @@ beforeEach(async () => {
   return () => models.open()
 })
 const project = async (name = 'Party') => (await core.newProject(name)).id
-const add = async (name: string, data?: Blob, kind: Kind = 'sticker', to = here) => {
-  const r = await core.add(data ?? (await figure()), name, kind, to)
+const add = async (name: string, data?: Blob, kind: Kind = 'sticker', to = here, start?: Change) => {
+  const r = await core.add(data ?? (await figure()), name, kind, to, start)
   if (r.rejected.length) throw new Error(r.rejected[0]!.reason)
   return r.pictures[0]!
 }
@@ -397,6 +397,23 @@ test('a new photo stays as it came, whatever was chosen before', async () => {
   await files.write('defaults_photo.json', JSON.stringify(q.defaults.photo))
   const again = await start()
   for (const id of [here, (await again.newProject('Later')).id]) expect((await again.list(id)).defaults.photo).toMatchObject(next.settings)
+})
+
+test('settings chosen before the first picture', async () => {
+  let got = await core.changeSome(here, 'sticker', [], { size_in: 2, outline: false })
+  expect(got).toMatchObject({ pictures: [], defaults: { sticker: { size_in: 2, outline: false } } })
+  const a = await add('a.png')
+  expect(a.settings).toMatchObject({ size_in: 2, outline: false })
+  got = await core.changeSome(here, 'sticker', [], { size_in: 3 })
+  expect(got.pictures[0]!.settings).toMatchObject({ size_in: 2 }) // what is there stays
+  expect((await add('b.png')).settings).toMatchObject({ size_in: 3 })
+  // for photos the page sends them along, and they are not kept
+  const large = await add('a.png', undefined, 'photo', here, { quality: 2 })
+  expect(large).toMatchObject({ status: 'queued', fresh: true, settings: { quality: 2 } })
+  expect(await wait(large.id)).toMatchObject({ output: [600, 800] })
+  expect(await add('b.png', undefined, 'photo')).toMatchObject({ status: 'ready', settings: { quality: 1, background: 'keep' } })
+  expect((await core.list(here)).defaults.photo).toMatchObject({ quality: 1, background: 'keep' })
+  await expect(add('c.png', undefined, 'photo', here, { quality: 3 as 2 })).rejects.toThrow(/not valid/)
 })
 
 test('going back to the original stops the models', async () => {

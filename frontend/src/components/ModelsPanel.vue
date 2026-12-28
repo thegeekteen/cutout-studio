@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import type { Picture } from '../api'
 import { choose, doAgain, state } from '../store'
 
-const props = defineProps<{ selected: Picture[] }>()
+const props = defineProps<{ selected: Picture[]; open: boolean }>()
+const open = props.open // only from the start; after that it is up to the user
 
 const h = computed(() => state.health)
 const o = computed(() => state.options)
@@ -12,7 +13,7 @@ const finished = computed(() => props.selected.filter((p) => p.status === 'ready
 </script>
 
 <template>
-  <details v-if="h && o" class="models">
+  <details v-if="h && o" class="models" :open="open">
     <summary>Speed and quality</summary>
     <p class="hint">{{ slow ? 'No usable graphics card was found, so the processor does the work. That is slower.' : h.card ? `Using the graphics card (${h.card}).` : 'Using the graphics card.' }}</p>
     <fieldset>

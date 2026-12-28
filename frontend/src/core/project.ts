@@ -2,7 +2,8 @@ import type { Change, PhotoSettings, Project as Public, Settings } from '../type
 import { Refused } from './files'
 import type { Kind } from './jobs'
 import type { Sheets } from './sheet'
-import { cleanName, freeName, lasting, newId, now, starting, type Picture, type Studio } from './studio'
+import { lasting } from './start'
+import { cleanName, freeName, newId, now, starting, type Picture, type Studio } from './studio'
 
 // Projects: the folder around a job, with its own stickers, sheets, photos and settings for new pictures.
 //

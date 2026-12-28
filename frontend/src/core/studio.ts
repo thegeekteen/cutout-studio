@@ -8,6 +8,7 @@ import { LOOKS, NO_LIGHT, plain } from './light'
 import type { Enlarger } from './models/runner'
 import type { Asked } from './photo'
 import type { Pixels, Size } from './pixels'
+import { lasting } from './start'
 
 // The pictures: a folder each, a queue, and what can be done to them.
 
@@ -24,11 +25,6 @@ export const DEFAULTS: { sticker: Settings; photo: PhotoSettings } = {
   photo: { quality: 1, background: 'keep', color: '#ffffff', blur: 40, border: 0, border_color: '#ffffff', round: 0, format: 'auto', size_px: null, ...NO_LIGHT },
 }
 
-/** These belong to the photo they were chosen for. New photos start as they came, so no model runs before it is asked to. */
-const OWN = new Set(['quality', 'background', 'border', 'border_color', 'round', ...Object.keys(NO_LIGHT)])
-/** The part of a change that new pictures start with too. */
-export const lasting = (kind: Kind, change: Change): Change =>
-  kind === 'sticker' ? change : Object.fromEntries(Object.entries(change).filter(([k]) => !OWN.has(k)))
 /** What new pictures start with, from what was kept of it; older versions kept more. */
 export const starting = (kept?: { sticker?: Change | null; photo?: Change | null } | null, otherwise = DEFAULTS): typeof DEFAULTS => ({
   sticker: { ...otherwise.sticker, ...kept?.sticker } as Settings,

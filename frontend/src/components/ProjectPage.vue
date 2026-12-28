@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, image, type Kind, type Photo, type Project, type Sticker } from '../api'
 import { VIEWS, home, inside, show, swap, toProjects, view } from '../route'
-import { addFiles, changeSome, chosen, get, making, moving, naming, newSheet, picking, question, remove, renameProject, state, svgToo, waiting } from '../store'
+import { addFiles, beforehand, changeNew, changeSome, chosen, get, making, moving, naming, newSheet, picking, question, remove, renameProject, state, svgToo, waiting } from '../store'
 import LightPanel from './LightPanel.vue'
 import ModelsPanel from './ModelsPanel.vue'
 import NameField from './NameField.vue'
@@ -18,6 +18,7 @@ import SheetTile from './SheetTile.vue'
 
 defineProps<{ project?: Project }>() // not known yet while the page loads
 
+const here = state.project // this page is made anew for each project
 const picker = ref<HTMLInputElement>()
 const wide = matchMedia('(min-width: 761px)').matches
 
@@ -111,7 +112,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
 
   <p v-if="state.health?.message" class="banner" role="status">{{ state.health.message }}</p>
 
-  <main v-if="pictures.length || (state.sheets.length && view === 'sticker')">
+  <main v-if="pictures.length || state.defaults">
     <div class="lists">
       <section v-if="state.sheets.length && view === 'sticker'" aria-label="Sticker sheets">
         <h2>Sticker sheets</h2>
@@ -123,7 +124,11 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
       <ul v-if="pictures.length" class="grid">
         <PictureTile v-for="p in pictures" :key="p.id" :picture="p" :selected="chosen.has(p.id)" @open="show(p.id)" @select="(e) => select(p.id, e)" />
       </ul>
-      <p v-else class="hint">No stickers in this project. Drop pictures here to add some.</p>
+      <button v-else type="button" class="drop mat" @click="picker?.click()">
+        <strong>{{ view === 'photo' ? 'Drop photos here' : 'Drop pictures here' }}</strong>
+        <span>{{ view === 'photo' ? 'to make them sharper and larger, change the background, crop them, or add text.' : 'to turn them into stickers with an outline, ready for the Cricut.' }}</span>
+        <span>Or click to choose them. JPG, PNG, WebP or the pages of a PDF, as many as you like.</span>
+      </button>
     </div>
     <aside>
       <details v-if="selected.length" class="chosen" :open="wide">
@@ -132,29 +137,26 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
           <span class="cut">{{ selected.length > 1 ? `${selected.length} ${view === 'photo' ? 'photos' : 'stickers'}` : selected[0]!.name }}</span>
         </summary>
         <template v-if="view === 'photo'">
-          <PhotoPanel :settings="(selected as Photo[]).map((p) => p.settings)" :back="(selected as Photo[]).every((p) => p.back)" :ids="ids" @change="(s, ids) => changeSome('photo', ids, s)" />
+          <PhotoPanel :settings="(selected as Photo[]).map((p) => p.settings)" :back="(selected as Photo[]).every((p) => p.back)" :ids="ids" @change="(s, ids) => changeSome(here, 'photo', ids, s)" />
           <details class="more">
             <summary>Light and colour</summary>
-            <LightPanel :settings="(selected as Photo[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome('photo', ids, s)" />
+            <LightPanel :settings="(selected as Photo[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'photo', ids, s)" />
           </details>
         </template>
-        <SettingsPanel v-else :settings="(selected as Sticker[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome('sticker', ids, s)" />
+        <SettingsPanel v-else :settings="(selected as Sticker[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'sticker', ids, s)" />
       </details>
-      <div v-else class="none">
-        <strong>Nothing selected</strong>
-        <p class="hint">{{ view === 'photo' ? 'Tick the photos you want to change. New ones stay as they came until you do.' : 'Tick the stickers you want to change. New ones start with the settings you chose last in this project.' }}</p>
-        <button v-if="pictures.length" type="button" class="btn" @click="everything">Select all</button>
-      </div>
+      <details v-else-if="state.defaults" :key="view" class="chosen" :open="wide">
+        <summary>{{ view === 'photo' ? 'New photos' : 'New stickers' }}</summary>
+        <div class="none">
+          <p class="hint">{{ pictures.length ? `For the ones you add next. To change ${view === 'photo' ? 'photos' : 'stickers'} that are here already, tick them.` : `Choose how your ${view === 'photo' ? 'photos' : 'stickers'} start. You can still change each one later.` }}</p>
+          <button v-if="pictures.length" type="button" class="btn" @click="everything">Select all</button>
+        </div>
+        <PhotoPanel v-if="view === 'photo'" fresh :settings="[{ ...state.defaults.photo, ...beforehand }]" :ids="[]" @change="(s) => changeNew(here, 'photo', s)" />
+        <SettingsPanel v-else :settings="[state.defaults.sticker]" :ids="[]" @change="(s) => changeNew(here, 'sticker', s)" />
+      </details>
       <label v-if="view === 'sticker'" class="switch"><input v-model="svgToo" type="checkbox" /><span>Add cut lines (SVG) to downloads</span></label>
-      <ModelsPanel :selected="selected" />
+      <ModelsPanel :selected="selected" :open="wide && !pictures.length" />
     </aside>
-  </main>
-  <main v-else-if="state.defaults" class="empty">
-    <button type="button" class="drop mat" @click="picker?.click()">
-      <strong>{{ view === 'photo' ? 'Drop photos here' : 'Drop pictures here' }}</strong>
-      <span>{{ view === 'photo' ? 'to make them sharper and larger, change the background, crop them, or add text.' : 'to turn them into stickers with an outline, ready for the Cricut.' }}</span>
-      <span>Or click to choose them. JPG, PNG, WebP or the pages of a PDF, as many as you like.</span>
-    </button>
   </main>
 
   <div v-if="selected.length && !open && !openSheet" class="bar" role="toolbar" aria-label="Selected pictures">

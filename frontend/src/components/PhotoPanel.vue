@@ -6,13 +6,15 @@ import { setBack, state } from '../store'
 import ColourPick from './ColourPick.vue'
 import MixedMark from './MixedMark.vue'
 
-const props = defineProps<{ settings: PhotoSettings[]; ids: string[]; growth?: number; back: boolean }>() // back: each has a picture to put behind it
+const props = defineProps<{ settings: PhotoSettings[]; ids: string[]; growth?: number; back?: boolean; fresh?: boolean }>() // back: each has a picture to put behind it; fresh: for photos that are still to come
 const emit = defineEmits<{ change: [Partial<PhotoSettings>, string[]] }>()
 const { mine, set, flush } = usePanel<PhotoSettings>(props, (s, ids) => emit('change', s, ids))
 defineExpose({ flush })
 
 const QUALITY = { 1: 'Original', 2: '2× larger', 4: '4× larger' }
-const BACKGROUND = { keep: 'Keep', remove: 'Remove', color: 'Colour', blur: 'Blur', picture: 'Picture' } as const
+const ALL = { keep: 'Keep', remove: 'Remove', color: 'Colour', blur: 'Blur', picture: 'Picture' } as const
+const { picture: _, ...PLAIN } = ALL // a picture is put behind a photo, so there has to be one
+const BACKGROUND: Partial<typeof ALL> = props.fresh ? PLAIN : ALL
 
 const FORMAT = { auto: 'Auto', jpg: 'JPG', png: 'PNG', webp: 'WebP' } as const
 const long = ref('')
@@ -27,7 +29,7 @@ function limit() {
 const open = { border: !!mine.border || !!mine.round, file: mine.format !== 'auto' || mine.size_px !== null }
 
 const picker = useTemplateRef('picker')
-function pick(b: keyof typeof BACKGROUND) {
+function pick(b: keyof typeof ALL) {
   if (b === 'picture' && !props.back) picker.value?.click()
   else set({ background: b })
 }
@@ -55,7 +57,7 @@ function picked(e: Event) {
     </fieldset>
     <fieldset>
       <legend>Background <MixedMark v-if="mine.background === undefined" /></legend>
-      <div class="seg shapes">
+      <div class="seg" :class="{ shapes: !fresh }">
         <button v-for="(label, b) in BACKGROUND" :key="b" type="button" :aria-pressed="mine.background === b" @click="pick(b)">{{ label }}</button>
       </div>
       <ColourPick v-if="mine.background === 'color'" :color="mine.color" @pick="(color, wait) => set({ color }, wait)" />

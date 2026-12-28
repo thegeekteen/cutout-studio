@@ -1,5 +1,6 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
-import { api, image, sheetImage, type Box, type Change, type Extra, type Frame, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Sticker, type Watch } from './api'
+import { api, image, sheetImage, type Box, type Change, type Extra, type Frame, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type PhotoSettings, type Picture, type Project, type SheetBrief, type Sticker, type Watch } from './api'
+import { lasting, passing } from './core/start'
 import { isPdf, openPdf, type Look, type Pdf } from './pdf'
 
 export const state = reactive({
@@ -155,12 +156,16 @@ export function enter(project: string) {
   state.pictures = []
   state.sheets = []
   state.defaults = null
+  beforehand.value = {}
   chosen.value = new Set()
   poll()
 }
 
 /** Ticked on the main page. What was just added is ticked, so that its settings are one click away. */
 export const chosen = ref(new Set<string>())
+
+/** What was chosen for the photos that come next. It is not kept: after leaving the project, photos start as they came again. */
+export const beforehand = ref<Partial<PhotoSettings>>({})
 
 /** The dialog that asks which pages of a PDF to add, and how to draw them. */
 export const picking = shallowRef<{ pdf: Pdf; kind: Kind } | null>(null)
@@ -181,15 +186,16 @@ export async function addFiles(files: Iterable<File>, kind: Kind, project = stat
   const all = [...files]
   if (!state.uploading) chosen.value = new Set()
   const pdfs = all.filter(isPdf)
+  const start = kind === 'photo' && project === state.project ? { ...beforehand.value } : {}
   await Promise.all([
-    addEach(all.filter((f) => !isPdf(f)), kind, project),
+    addEach(all.filter((f) => !isPdf(f)), kind, project, start),
     ...pdfs.map(async (f) => {
       const mine = reading.then(() => pagesOf(f, kind))
       reading = mine
       const from = await mine
       if (!from) return
       const { pdf, answer } = from
-      if (answer) await addEach(answer.pages.map((n) => () => pdf.page(n, answer.look)), kind, project)
+      if (answer) await addEach(answer.pages.map((n) => () => pdf.page(n, answer.look)), kind, project, start)
       await attempt(pdf.close)
     }),
   ])
@@ -204,12 +210,12 @@ async function pagesOf(file: File, kind: Kind): Promise<{ pdf: Pdf; answer?: Pag
 }
 
 /** Adds these, some of which may still have to be made. */
-async function addEach(queue: (File | (() => Promise<File>))[], kind: Kind, project: string) {
+async function addEach(queue: (File | (() => Promise<File>))[], kind: Kind, project: string, start: Change) {
   state.uploading += queue.length
   const send = async () => {
     for (let f = queue.shift(); f; f = queue.shift()) {
       const file = f instanceof File ? f : await attempt(f)
-      if (file) await edit(() => api.add(file, kind, project), (r) => {
+      if (file) await edit(() => api.add(file, kind, project, start), (r) => {
         r.pictures.forEach(put)
         if (project === state.project) chosen.value = new Set([...chosen.value, ...r.pictures.map((p) => p.id)])
         r.rejected.forEach((x) => note(`${x.name}: ${x.reason}`))
@@ -231,9 +237,15 @@ async function gather<T>(key: string, s: Change, job: (s: Change) => Promise<T>,
   }
   gathered.delete(key)
 }
-export function changeSome(kind: Kind, ids: string[], s: Change) {
-  const project = state.project
+/** A panel sends its last change when it leaves the screen, and another project can be open by then: so it says which one it means. */
+export function changeSome(project: string, kind: Kind, ids: string[], s: Change) {
   return gather(`${project} ${kind} ${ids}`, s, (c) => api.changeSome(project, kind, ids, c), (l) => { if (project === state.project) take(l) })
+}
+/** For the pictures that are added next. Those that are there already stay as they are. */
+export function changeNew(project: string, kind: Kind, s: Change) {
+  if (project === state.project) Object.assign(beforehand.value, passing(kind, s))
+  const kept = lasting(kind, s)
+  if (Object.keys(kept).length) void changeSome(project, kind, [], kept)
 }
 export const change = (id: string, s: Change) => gather(id, s, (c) => api.change(id, { settings: c }), put)
 /** Which part of a photo is kept; null for all of it. */
@@ -274,7 +286,7 @@ export async function useForAll(p: Picture) {
   })
   if (!yes) return
   if (p.kind === 'photo' && p.settings.background === 'picture') await setBack(all.filter((q) => q !== p).map((q) => q.id), p.id)
-  changeSome(p.kind, all.map((q) => q.id), { ...p.settings })
+  changeSome(p.project, p.kind, all.map((q) => q.id), { ...p.settings })
 }
 
 export async function makeSticker(p: Photo): Promise<boolean> {

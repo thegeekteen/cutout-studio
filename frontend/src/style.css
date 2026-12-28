@@ -73,6 +73,7 @@ aside details > summary + * { margin-top: 32px; }
 aside .btn { gap: 4px; max-width: 100%; }
 .none { display: grid; gap: 8px; justify-items: start; }
 .none .btn { margin-top: 4px; }
+.none + .settings { margin-top: 20px; }
 .row > .grow:has(.mixed) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .mixed { padding: 0 6px; border-radius: 4px; background: #ffd44726; color: var(--yellow); font-size: 12px; font-style: normal; font-weight: 600; }
 .app .views { background: #174540; }
@@ -385,6 +386,7 @@ aside .chosen > .more { margin-top: 16px; }
   aside { position: static; order: -1; height: auto; overflow: hidden; border: 0; border-radius: 12px; }
   aside > * { padding: 16px; }
   aside summary { margin: -16px; padding: 14px 16px; }
+  .lists > .drop { min-height: 46dvh; }
   .bar { left: 50%; width: calc(100% - 24px); }
   .sheet .stage { grid-row: 3; }
   .sheet .side { grid-row: 4; }

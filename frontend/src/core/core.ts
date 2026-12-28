@@ -104,10 +104,11 @@ export class Core {
     await this.projects.touch(p.saved.project)
     return p.public()
   }
-  async add(file: Blob, name: string, kind: Kind, project: string) {
+  /** `start`: settings for this one only, on top of what new pictures in the project start with. */
+  async add(file: Blob, name: string, kind: Kind, project: string, start: Change = {}) {
     const q = this.projects.get(project)
     try {
-      return { pictures: [await this.here(await this.studio.add(name, file, kind, project, q.defaults[kind]))], rejected: [] }
+      return { pictures: [await this.here(await this.studio.add(name, file, kind, project, merged(kind, q.defaults[kind] as never, start)))], rejected: [] }
     } catch (e) {
       if (!(e instanceof Refused)) throw e
       return { pictures: [], rejected: [{ name, reason: e.message }] }
