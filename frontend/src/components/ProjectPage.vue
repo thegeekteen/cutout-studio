@@ -103,7 +103,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
     <span v-if="progress" class="progress" role="status">{{ progress }}</span>
     <button v-if="unfinished.length" type="button" class="btn quiet" @click="remove(unfinished)">Cancel{{ unfinished.length > 1 ? ' all' : '' }}</button>
     <span class="grow" />
-    <button type="button" class="btn" :class="{ main: !ready.length }" aria-label="Add pictures" @click="picker?.click()">Add<span class="long">&nbsp;{{ view === 'photo' ? 'photos' : 'pictures' }}</span></button>
+    <button type="button" class="btn add" :class="{ main: !ready.length }" aria-label="Add pictures" @click="picker?.click()">Add<span class="long">&nbsp;{{ view === 'photo' ? 'photos' : 'pictures' }}</span></button>
     <button v-if="ready.length && view === 'sticker'" type="button" class="btn" :disabled="arranging" @click="makeSheet"><span class="long">New sticker sheet</span><span class="short">Sheet</span></button>
     <button v-if="ready.length" type="button" class="btn main" :disabled="!!making.length" @click="zip()">Download<span class="long">&nbsp;all ({{ ready.length }})</span></button>
     <ProjectMenu v-if="project" :project="project" @gone="toProjects" />

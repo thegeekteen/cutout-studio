@@ -378,6 +378,8 @@ aside .chosen > .more { margin-top: 16px; }
   .inside > .back, .inside > h1, .inside > .menu { order: 1; }
   .inside > h1 { flex: 1 1 calc(100% - 110px); }
   .inside h1 .name { max-width: 100%; }
+  .inside > .grow { display: none; }
+  .inside > .add { margin-left: auto; }
   .inside > .views { order: 5; width: 100%; }
   main { padding: 14px; }
   main:has(> aside) { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px; }
