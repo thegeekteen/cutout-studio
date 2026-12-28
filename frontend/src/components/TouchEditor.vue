@@ -307,6 +307,7 @@ const scroll = (e: WheelEvent) => { if (!live) wheel(e) }
 function keys(e: KeyboardEvent) {
   if (saving.value || question.value) return
   const on = e.target as HTMLElement
+  if (on.matches('input[type=text]')) return
   const k = e.key.toLowerCase()
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo)() }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo() }

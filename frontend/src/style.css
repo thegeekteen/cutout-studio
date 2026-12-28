@@ -205,6 +205,7 @@ legend { padding: 0 0 8px; color: var(--soft); font-size: 13px; font-weight: 600
 .detail { position: fixed; inset: 0; z-index: 10; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 340px; background: var(--ground); outline: 0; }
 .detail > header { grid-column: 1 / -1; border-bottom: 1px solid var(--line); min-width: 0; }
 .detail h2 { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail h2 .name { width: 100%; margin: 0; field-sizing: content; min-width: 80px; font-weight: 700; }
 .detail > header .quiet { font-size: 24px; padding: 0 12px; }
 .tabs { grid-column: 2; margin: 16px 20px 0; }
 .dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--yellow); }

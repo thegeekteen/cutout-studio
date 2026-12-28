@@ -21,5 +21,5 @@ async function left() {
 </script>
 
 <template>
-  <input v-model="text" class="name" spellcheck="false" maxlength="80" @focus="typing = true" @blur="left" @keydown.enter="($event.target as HTMLElement).blur()" />
+  <input v-model="text" type="text" class="name" spellcheck="false" maxlength="80" @focus="typing = true" @blur="left" @keydown.enter="($event.target as HTMLElement).blur()" />
 </template>

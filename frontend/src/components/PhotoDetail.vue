@@ -2,9 +2,10 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { api, image, look, type Photo } from '../api'
 import { busyField, useCover } from '../dialog'
-import { change, get, growth, makeSticker, pixels, question, remove, retry, steps, useForAll } from '../store'
+import { change, get, growth, makeSticker, pixels, question, remove, rename, retry, steps, useForAll } from '../store'
 import BrushEditor from './BrushEditor.vue'
 import CompareStage from './CompareStage.vue'
+import NameField from './NameField.vue'
 import PhotoPanel from './PhotoPanel.vue'
 import TouchEditor from './TouchEditor.vue'
 
@@ -45,8 +46,8 @@ async function away() {
 <template>
   <section ref="dialog" class="detail" role="dialog" aria-modal="true" :aria-label="p.name" tabindex="-1">
     <header>
-      <button type="button" class="btn" @click="$emit('close')">← All photos</button>
-      <h2>{{ p.name }}</h2>
+      <button type="button" class="btn" @click="$emit('close')">←<span class="long">&nbsp;All photos</span></button>
+      <h2><NameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name of the photo" /></h2>
       <span class="grow" />
       <template v-if="many">
         <button type="button" class="btn quiet" aria-label="Previous photo" @click="$emit('step', -1)">‹</button>

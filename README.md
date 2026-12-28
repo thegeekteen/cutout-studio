@@ -44,7 +44,7 @@ A project is the folder around one job. It has a tab for stickers, with their sh
 - To sort pictures, tick them and choose **Move**. A moved sticker leaves the sheets of its old project. If you move it back, it returns to its place there, unless you changed that sheet meanwhile.
 - All projects share one queue. You can work in one while another is still being processed.
 
-Click the name of a project to change it.
+Click the name of a project, picture or sheet to change it, in the lists or at the top of its own page.
 
 ## Stickers
 

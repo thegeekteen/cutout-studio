@@ -2,8 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { api, image, type Sticker } from '../api'
 import { busyField, useCover } from '../dialog'
-import { change, get, question, remove, retry, sizeText, steps, unit, useForAll, warnings } from '../store'
+import { change, get, question, remove, rename, retry, sizeText, steps, unit, useForAll, warnings } from '../store'
 import BrushEditor from './BrushEditor.vue'
+import NameField from './NameField.vue'
 import Pic from './Pic.vue'
 import SettingsPanel from './SettingsPanel.vue'
 import SplitEditor from './SplitEditor.vue'
@@ -54,8 +55,8 @@ async function away() {
 <template>
   <section ref="dialog" class="detail" role="dialog" aria-modal="true" :aria-label="p.name" tabindex="-1">
     <header>
-      <button type="button" class="btn" @click="$emit('close')">← All stickers</button>
-      <h2>{{ p.name }}</h2>
+      <button type="button" class="btn" @click="$emit('close')">←<span class="long">&nbsp;All stickers</span></button>
+      <h2><NameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name of the sticker" /></h2>
       <span class="grow" />
       <template v-if="many">
         <button type="button" class="btn quiet" aria-label="Previous picture" @click="$emit('step', -1)">‹</button>
