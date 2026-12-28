@@ -1,5 +1,6 @@
 import type { Settings, Stroke } from '../types'
 import { withCleanColours } from './foreground'
+import { hex } from './colour'
 import { alphaOf, around, blank, type Box, crop, over, type Pixels, type Plane, plane, type Size, where } from './pixels'
 import { resize, resizeFloat } from './resize'
 import { areaOf, blur, distance2, fillHoles, growSquare, outlines, parts, pieces, shrink, simplify, soften, within } from './shapes'
@@ -322,8 +323,6 @@ export function finish(art: Pixels, content: Size, s: Style): Finish {
 
 // ---------- drawing ----------
 
-const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number]
-export { hex }
 
 /** The finished sticker and how many pieces it cuts into. `art` is cropped to its content. */
 export function render(art: Pixels, size: Size, s: Style, dpi: number): { out: Pixels; pieces: number } {

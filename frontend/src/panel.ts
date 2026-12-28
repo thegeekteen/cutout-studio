@@ -36,5 +36,5 @@ export function usePanel<S extends object>(
     shown()
   })
   onBeforeUnmount(flush)
-  return { mine, set }
+  return { mine, set, flush }
 }

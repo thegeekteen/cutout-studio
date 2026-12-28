@@ -8,7 +8,20 @@ export interface Settings {
   paper: 'letter' | 'a4'
 }
 
-export interface PhotoSettings {
+export type LookName = 'none' | 'vivid' | 'sunny' | 'cool' | 'faded' | 'mono' | 'old' | 'drama'
+/** All from -100 to 100, and 0 changes nothing. */
+export interface Light {
+  light: number
+  contrast: number
+  shadows: number
+  highlights: number
+  vivid: number // -100 = black and white
+  warm: number
+  edges: number // from 0: darker corners
+  look: LookName
+}
+
+export interface PhotoSettings extends Light {
   quality: 1 | 2 | 4 // how many times larger; 1 = as it came
   background: 'keep' | 'remove' | 'color'
   color: string

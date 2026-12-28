@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { api, image, look, type Photo } from '../api'
+import { api, image, look, type Photo, type PhotoSettings } from '../api'
 import { busyField, useCover } from '../dialog'
 import { change, get, growth, makeSticker, pixels, question, remove, rename, retry, steps, useForAll } from '../store'
 import BrushEditor from './BrushEditor.vue'
 import CompareStage from './CompareStage.vue'
 import CropEditor from './CropEditor.vue'
+import LightEditor from './LightEditor.vue'
 import NameField from './NameField.vue'
 import PhotoPanel from './PhotoPanel.vue'
 import TouchEditor from './TouchEditor.vue'
@@ -14,16 +15,23 @@ const props = defineProps<{ picture: Photo; many: boolean }>()
 const emit = defineEmits<{ close: []; step: [number]; sticker: [] }>()
 
 const p = computed(() => props.picture)
-type Tab = 'look' | 'crop' | 'touch' | 'fix'
+type Tab = 'look' | 'crop' | 'light' | 'touch' | 'fix'
 const tab = ref<Tab>('look')
-const cropper = useTemplateRef('cropper')
-/** Not before the crop is kept: the other tabs would still show the old one. */
-async function go(to: Tab) {
+const cropper = useTemplateRef('cropper'), lighter = useTemplateRef('lighter')
+let last: Promise<unknown> = Promise.resolve()
+const apply = (s: Partial<PhotoSettings>, ids: string[]) => { last = Promise.all([last, change(ids[0]!, s)]) }
+/** What is chosen here is saved. The other tabs would still show the old one before that. */
+async function kept() {
+  lighter.value?.keep()
   await cropper.value?.keep()
+  await last
+}
+async function go(to: Tab) {
+  await kept()
   if (ready.value || to === 'look') tab.value = to
 }
 async function download() {
-  await cropper.value?.keep()
+  await kept()
   get((w) => api.download(p.value.id, w))
 }
 const canFix = computed(() => p.value.editor_width !== null)
@@ -68,9 +76,10 @@ async function away() {
       <button type="button" class="btn main" :disabled="p.status !== 'ready'" @click="download">Download</button>
     </header>
 
-    <div class="seg tabs" role="tablist">
+    <div class="seg tabs many" role="tablist">
       <button type="button" role="tab" :aria-selected="tab === 'look'" :aria-pressed="tab === 'look'" @click="go('look')">Settings</button>
       <button type="button" role="tab" :aria-selected="tab === 'crop'" :aria-pressed="tab === 'crop'" :disabled="!ready" @click="go('crop')">Crop</button>
+      <button type="button" role="tab" :aria-selected="tab === 'light'" :aria-pressed="tab === 'light'" :disabled="!ready" @click="go('light')">Light</button>
       <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="go('touch')">Touch up</button>
       <button
         v-if="canFix || p.settings.background !== 'keep'" type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!canFix"
@@ -81,6 +90,7 @@ async function away() {
     </div>
 
     <CropEditor v-if="tab === 'crop'" ref="cropper" :picture="p" @done="go('look')" />
+    <LightEditor v-else-if="tab === 'light'" ref="lighter" :picture="p" @change="apply" @done="go('look')" />
     <TouchEditor v-else-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
     <BrushEditor v-else-if="tab === 'fix'" :picture="p" />
     <template v-else>
@@ -94,7 +104,7 @@ async function away() {
           </p>
           <p v-if="p.status === 'failed'" class="hint bad">That did not work: {{ p.error }} <button type="button" class="link" @click="retry(p.id)">Try again</button></p>
         </div>
-        <PhotoPanel :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" @change="(s, ids) => change(ids[0]!, s)" />
+        <PhotoPanel :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" @change="apply" />
         <button v-if="canFix" type="button" class="btn" @click="tab = 'fix'">Put back or erase parts</button>
         <div class="foot">
           <button type="button" class="btn" :disabled="making" @click="sticker">Make a sticker of this</button>

@@ -2,7 +2,7 @@ import type { Change, PhotoSettings, Project as Public, Settings } from '../type
 import { Refused } from './files'
 import type { Kind } from './jobs'
 import type { Sheets } from './sheet'
-import { cleanName, DEFAULTS, freeName, newId, now, type Picture, type Studio } from './studio'
+import { cleanName, DEFAULTS, freeName, lasting, newId, now, type Picture, type Studio } from './studio'
 
 // Projects: the folder around a job, with its own stickers, sheets, photos and settings for new pictures.
 //
@@ -94,7 +94,7 @@ export class Projects {
 
   /** New pictures in this project, and the next new project, start with these too. */
   async setSome(q: Project, kind: Kind, pictures: Picture[], change: Change) {
-    Object.assign(q.defaults[kind], change)
+    Object.assign(q.defaults[kind], lasting(kind, change))
     await this.touch(q.id)
     await this.studio.remember(kind, change)
     await this.studio.setSome(pictures, change)

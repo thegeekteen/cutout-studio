@@ -130,6 +130,16 @@ export class Core {
     await this.projects.setSome(q, kind, this.some(ids).filter((p) => p.kind === kind && p.saved.project === project), settings)
     return this.list(project)
   }
+  /** Works out the light for each of these photos by itself. */
+  async autoLight(ids: string[]): Promise<Public[]> {
+    const pictures = this.some(ids).filter((p) => p.kind === 'photo')
+    await Promise.all(pictures.map(async (p) => {
+      const light = await p.alone(() => this.pool.run('auto', p.id))
+      if (!p.deleted) await this.studio.setSettings(p, { ...p.photo, ...light, look: p.photo.look, edges: p.photo.edges })
+    }))
+    if (pictures[0]) await this.projects.touch(pictures[0].saved.project)
+    return Promise.all(pictures.filter((p) => !p.deleted).map((p) => p.public()))
+  }
   async makeSticker(id: string) {
     const p = this.studio.get(id)
     if (p.kind !== 'photo') throw new Refused('This is a sticker already.')
@@ -224,9 +234,9 @@ export class Core {
       const p = this.ready(id, 'sticker')
       // the outline keeps its millimetres
       return this.pool.run('sticker', id, p.content(), { ...p.settings, size_in: size }, Math.min(200, 1000 / size))
-    } else if (what === 'look' || what === 'whole') {
+    } else if (what === 'look' || what === 'whole' || what === 'bare') {
       const p = this.ready(id, 'photo')
-      return p.alone(() => this.pool.run('look', id, ...(what === 'whole' ? p.asked(null) : p.asked()), size))
+      return p.alone(() => this.pool.run('look', id, p.asked(), what, size))
     } else {
       this.ready(id)
       file = `editor_${what}.png`

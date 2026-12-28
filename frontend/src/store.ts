@@ -199,6 +199,7 @@ export async function setFrame(id: string, frame: Frame | null): Promise<boolean
   await edit(() => api.change(id, { frame }), (p) => { put(p); ok = true })
   return ok
 }
+export const autoLight = (ids: string[]) => edit(() => api.autoLight(ids), (l) => l.forEach(put))
 export const rename = (id: string, name: string) => edit(() => api.change(id, { name }), put)
 export const nothingMissing = (id: string) => edit(() => api.change(id, { nothing_missing: true }), put)
 export const notMissing = (id: string, box: Box) => edit(() => api.change(id, { not_missing: [...box] }), put)

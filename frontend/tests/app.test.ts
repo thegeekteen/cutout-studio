@@ -484,6 +484,24 @@ test('a sticker made of a cropped photo has only that part, with its brush work'
   near(i.width / i.height, 70 / 120, 0.02) // 150 to 220 across, 200 to 320 down
 })
 
+test('light changes the photo, not the colour behind it, and not the next photo', async () => {
+  const p = await photo('cat.png', { background: 'color', color: '#808080', quality: 1 })
+  models.jobs.length = 0
+  await core.changeSome(here, 'photo', [p.id], { look: 'mono', light: 40 })
+  const i = await opened(await core.download(p.id))
+  expect(at(i, 5, 5)).toEqual([128, 128, 128, 255])
+  const [r, g, b] = at(i, 150, 200)
+  expect(new Set([r, g, b]).size).toBe(1)
+  at(await opened(await core.view('bare', p.id, 400)), 150, 200).forEach((v, c) => near(v, [200, 20, 20, 255][c]!, 6))
+  // a sticker looks like the photo it is made of
+  const s = await core.makeSticker(p.id)
+  expect(new Set(at(await opened(await core.view('before', s.id)), 150, 200).slice(0, 3)).size).toBe(1)
+  await expect(core.change(p.id, { settings: { look: 'x' as never } })).rejects.toThrow(/not valid/)
+  const [auto] = await core.autoLight([p.id])
+  expect(auto).toMatchObject({ status: 'ready', settings: { look: 'mono' } })
+  expect(await photo('b.png')).toMatchObject({ settings: { look: 'none', light: 0, color: '#808080' } })
+})
+
 test('settings of a photo changed while it is worked on', async () => {
   models.shut()
   const { id } = await add('a.png', undefined, 'photo')
@@ -504,7 +522,7 @@ test('photos and stickers keep apart', async () => {
   await expect(core.change(b.id, { settings: { outline: true } })).rejects.toThrow(/not valid/)
   const got = await (await start()).list(here)
   expect(got.pictures.map((p) => p.kind)).toEqual(['sticker', 'photo'])
-  expect(got.defaults.photo).toEqual({ quality: 2, background: 'keep', color: '#00ff00' })
+  expect(got.defaults.photo).toMatchObject({ quality: 2, background: 'keep', color: '#00ff00' })
 })
 
 // ---------- projects ----------

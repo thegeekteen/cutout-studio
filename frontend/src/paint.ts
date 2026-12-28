@@ -1,4 +1,5 @@
 import { hold, letGo, type Stroke } from './api'
+import type { Pixels } from './core/pixels'
 
 export interface Layers {
   source: HTMLImageElement
@@ -92,4 +93,14 @@ export async function load(name: string): Promise<HTMLImageElement> {
   } finally {
     letGo(name)
   }
+}
+
+/** The pixels of a picture from the app's storage, at another size if asked. */
+export async function pixelsOf(name: string, w?: number, h?: number): Promise<Pixels> {
+  const i = await load(name)
+  const c = canvas(w ?? i.naturalWidth, h ?? i.naturalHeight)
+  const g = c.getContext('2d', { willReadFrequently: true })!
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(i, 0, 0, c.width, c.height)
+  return g.getImageData(0, 0, c.width, c.height)
 }

@@ -1,9 +1,11 @@
 import type { Box, Change, Frame, Patch, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
 import { type Files, Refused } from './files'
-import { checked, sizeOf } from './frame'
+import { checked, sizeOf, WHOLE } from './frame'
 import * as im from './imaging'
 import { EDITOR, type Facts, type Kind, LIMITS, type Pool, type Shown } from './jobs'
+import { LOOKS, NO_LIGHT, plain } from './light'
 import type { Enlarger } from './models/runner'
+import type { Asked } from './photo'
 import type { Pixels, Size } from './pixels'
 
 // The pictures: a folder each, a queue, and what can be done to them.
@@ -18,8 +20,12 @@ export const SIZES = {
 }
 export const DEFAULTS: { sticker: Settings; photo: PhotoSettings } = {
   sticker: { outline: true, outline_mm: 5, color: '#ffffff', smooth: 50, fill_holes: true, size_in: null, paper: 'letter' },
-  photo: { quality: 4, background: 'keep', color: '#ffffff' },
+  photo: { quality: 4, background: 'keep', color: '#ffffff', ...NO_LIGHT },
 }
+
+/** What new photos start with. The rest belongs to the photo it was chosen for. */
+export const lasting = (kind: Kind, change: Change): Change =>
+  kind === 'sticker' ? change : Object.fromEntries(Object.entries(change).filter(([k]) => !(k in NO_LIGHT)))
 
 export const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12)
 export const now = () => Date.now() / 1000
@@ -41,7 +47,10 @@ const CHECKS: Record<Kind, Record<string, (v: unknown) => boolean>> = {
     outline: flag, outline_mm: number(0.5, 10), color: colour, smooth: number(0, 100), fill_holes: flag,
     size_in: (v) => v === null || number(1, im.MAX_IN)(v), paper: (v) => v === 'letter' || v === 'a4',
   },
-  photo: { quality: (v) => v === 1 || v === 2 || v === 4, background: (v) => v === 'keep' || v === 'remove' || v === 'color', color: colour },
+  photo: { quality: (v) => v === 1 || v === 2 || v === 4, background: (v) => v === 'keep' || v === 'remove' || v === 'color', color: colour,
+    light: number(-100, 100), contrast: number(-100, 100), shadows: number(-100, 100), highlights: number(-100, 100),
+    vivid: number(-100, 100), warm: number(-100, 100), edges: number(0, 100), look: (v) => typeof v === 'string' && Object.hasOwn(LOOKS, v),
+  },
 }
 export function merged<K extends Kind>(kind: K, old: (typeof DEFAULTS)[K], change: Change): (typeof DEFAULTS)[K] {
   for (const [k, v] of Object.entries(change)) if (!CHECKS[kind][k]?.(v)) throw new Refused('Those settings are not valid.')
@@ -135,7 +144,7 @@ export class Picture {
   /** Does this photo need one of the models for what is asked of it now? */
   lacks = () => this.kind === 'photo' && ((this.wantsLarge() && !this.facts.large) || (this.wantsCut() && !this.facts.cut))
   seeThrough = () => this.wantsCut() && this.photo.background !== 'color'
-  asked = (frame = this.saved.frame ?? null) => [{ ...this.photo }, this.grown(this.photo.quality), this.wantsLarge(), this.wantsCut(), this.seeThrough(), frame] as const
+  asked = (): Asked => ({ s: { ...this.photo }, full: this.grown(this.photo.quality), large: this.wantsLarge(), cut: this.wantsCut(), frame: this.saved.frame ?? null })
 
   // ---------- for the user ----------
 
@@ -143,7 +152,7 @@ export class Picture {
     const { name } = this.saved
     return this.alone(async () => {
       if (this.deleted) throw new Refused('That picture is gone.')
-      if (this.kind === 'photo') return [[`${name}.${this.seeThrough() ? 'png' : 'jpg'}`, await this.pool.run('photoFile', this.id, ...this.asked())]]
+      if (this.kind === 'photo') return [[`${name}.${this.seeThrough() ? 'png' : 'jpg'}`, await this.pool.run('photoFile', this.id, this.asked(), this.seeThrough())]]
       const f = await this.pool.run('stickerFile', this.id, this.content(), { ...this.settings }, png, svg)
       const out: [string, Blob | string][] = []
       if (f.png) out.push([`${name}.png`, f.png])
@@ -273,11 +282,11 @@ export class Studio {
   async stickerOf(photo: Picture, settings: Settings): Promise<Picture> {
     const id = newId()
     const { saved } = photo
-    const { frame } = saved
-    if (frame) {
+    const light = photo.photo
+    if (saved.frame || !plain(light)) {
       const { data, strokes } = await photo.alone(async () => {
         if (photo.deleted) throw new Refused('That picture is gone.')
-        return this.pool.run('kept', photo.id, photo.facts.own_alpha, frame, saved.strokes, SIZES.editor)
+        return this.pool.run('kept', photo.id, photo.facts.own_alpha, { ...light }, saved.frame ?? WHOLE, saved.strokes, SIZES.editor)
       })
       return this.add(`${saved.name}.png`, data, 'sticker', saved.project!, settings, strokes, { ...this.limits, file: Infinity })
     }
@@ -381,7 +390,7 @@ export class Studio {
   }
 
   async remember(kind: Kind, change: Change) {
-    Object.assign(this.defaults[kind], change)
+    Object.assign(this.defaults[kind], lasting(kind, change))
     await this.files.write(kind === 'sticker' ? 'defaults.json' : 'defaults_photo.json', JSON.stringify(this.defaults[kind]))
   }
 
