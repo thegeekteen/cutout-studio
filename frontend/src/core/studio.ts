@@ -1,5 +1,6 @@
-import type { Box, Change, Frame, Patch, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
+import type { Box, Change, Extra, Frame, Patch, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
 import { type Files, Refused } from './files'
+import { checked as checkedExtras } from './extras'
 import { checked, planned, sizeOf, WHOLE } from './frame'
 import * as im from './imaging'
 import { EDITOR, type Ending, type Facts, type Kind, LIMITS, type Pool, type Shown } from './jobs'
@@ -76,7 +77,8 @@ export interface Saved {
   error: string | null
   settings: Settings | PhotoSettings
   strokes: Stroke[]
-  frame?: Frame | null // photos only, and so is the next one
+  frame?: Frame | null // photos only, and so are the next two
+  extras?: Extra[]
   back?: boolean // there is a picture to put behind it
   revision: number
   facts: Facts
@@ -149,7 +151,7 @@ export class Picture {
   lacks = () => this.kind === 'photo' && ((this.wantsLarge() && !this.facts.large) || (this.wantsCut() && !this.facts.cut))
   seeThrough = () => this.wantsCut() && ['keep', 'remove'].includes(this.photo.background)
   ends = (): Ending => (this.photo.format === 'auto' ? (this.seeThrough() || this.photo.round ? 'png' : 'jpg') : this.photo.format)
-  asked = (): Asked => ({ s: { ...this.photo }, full: this.grown(this.photo.quality), large: this.wantsLarge(), cut: this.wantsCut(), frame: this.saved.frame ?? null })
+  asked = (): Asked => ({ s: { ...this.photo }, full: this.grown(this.photo.quality), large: this.wantsLarge(), cut: this.wantsCut(), frame: this.saved.frame ?? null, extras: this.saved.extras ?? [], input: this.facts.input })
 
   // ---------- for the user ----------
 
@@ -184,6 +186,7 @@ export class Picture {
       fresh: !this.ready && !facts.done,
       input: facts.input,
       frame: saved.frame ?? null,
+      extras_count: saved.extras?.length ?? 0,
       back: !!saved.back,
       whole,
       output: plan?.total ?? null,
@@ -295,10 +298,11 @@ export class Studio {
     const id = newId()
     const { saved } = photo
     const light = photo.photo
-    if (saved.frame || !plain(light)) {
+    const { extras = [] } = saved
+    if (saved.frame || !plain(light) || extras.some((e) => e.kind === 'hide')) {
       const { data, strokes } = await photo.alone(async () => {
         if (photo.deleted) throw new Refused('That picture is gone.')
-        return this.pool.run('kept', photo.id, photo.facts.own_alpha, { ...light }, saved.frame ?? WHOLE, saved.strokes, SIZES.editor)
+        return this.pool.run('kept', photo.id, photo.facts.own_alpha, { ...light }, saved.frame ?? WHOLE, extras, saved.strokes, SIZES.editor)
       })
       return this.add(`${saved.name}.png`, data, 'sticker', saved.project!, settings, strokes, { ...this.limits, file: Infinity })
     }
@@ -398,6 +402,14 @@ export class Studio {
   async setFrame(p: Picture, frame: Frame | null) {
     if (p.kind !== 'photo') throw new Refused('This works only for a photo.')
     p.saved.frame = checked(frame)
+    p.saved.revision++
+    await p.save()
+  }
+
+  /** Text, drawings and hidden parts, all of them together. */
+  async setExtras(p: Picture, extras: Extra[]) {
+    if (p.kind !== 'photo') throw new Refused('This works only for a photo.')
+    p.saved.extras = checkedExtras(extras)
     p.saved.revision++
     await p.save()
   }

@@ -1,6 +1,6 @@
 import type { Answer, Call, Cancel } from './core/core.worker'
 import type { Pixels, Plane } from './core/pixels'
-import type { Box, Change, Frame, Health, Kind, Listing, Mark, Options, Patch, Picture, Project, Sections, Sheet, SheetBrief, SheetChange, Stroke } from './types'
+import type { Box, Change, Extra, Frame, Health, Kind, Listing, Mark, Options, Patch, Picture, Project, Sections, Sheet, SheetBrief, SheetChange, Stroke } from './types'
 export * from './types'
 
 // Everything is done in a worker, so the page stays quick. This is the page's side of it.
@@ -89,6 +89,8 @@ export const api = {
   again: (ids: string[]) => call<void>('again', [ids]),
   strokes: (id: string) => call<{ strokes: Stroke[] }>('strokes', [id]),
   paint: (id: string, strokes: Stroke[]) => call<Picture>('paint', [id, strokes]),
+  extras: (id: string) => call<Extra[]>('extras', [id]),
+  setExtras: (id: string, extras: Extra[]) => call<Picture>('setExtras', [id, extras]),
   heal: (p: Pixels, hole: Plane) => call<Pixels>('heal', [p, hole]),
   marksIn: (p: Pixels, area: Mark, more: number) => call<Mark[]>('marksIn', [p, area, more]),
   marksLike: (p: Pixels, sample: Mark, more: number) => call<{ marks: Mark[]; all: number }>('marksLike', [p, sample, more]),
@@ -125,6 +127,8 @@ export const uncropped = (p: Shown, most: number) => `whole/${p.id}/${p.revision
 /** The same without its light and what is behind it. */
 export const bare = (p: Shown, most: number) => `bare/${p.id}/${p.revision}/${most}`
 export const ground = (p: Shown, most: number) => `ground/${p.id}/${p.revision}/${most}`
+/** The finished one without text and drawings. */
+export const clean = (p: Shown, most: number) => `clean/${p.id}/${p.revision}/${most}`
 /** A finished sticker at one size, for a sheet. */
 export const stickerAt = (p: Shown, size: number) => `sticker/${p.id}/${p.revision}/${size}`
 export const sheetImage = (s: Pick<SheetBrief, 'id' | 'revision'>) => `sheet/${s.id}/${s.revision}`

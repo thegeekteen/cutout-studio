@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { checked, follow, framed, isWhole, lay, shrunk, sizeOf, planned, towards, WHOLE, widest } from '../src/core/frame'
+import { checked, follow, framed, isWhole, lay, mapped, shrunk, sizeOf, planned, towards, WHOLE, widest } from '../src/core/frame'
 import { blank, type Box, type Pixels, type Size } from '../src/core/pixels'
 import type { Frame } from '../src/types'
 
@@ -78,6 +78,13 @@ test('the brush work and the picture on the page go to the same place as the pix
     const m = lay(frame, size, 1, [frame.box[0] * W, frame.box[1] * H]).transform.match(/-?[\d.]+/g)!.map(Number)
     expect(Math.abs(m[0]! * (u + 0.5) + m[2]! * (v + 0.5) + m[4]! - x - 0.5)).toBeLessThan(1.5)
     expect(Math.abs(m[1]! * (u + 0.5) + m[3]! * (v + 0.5) + m[5]! - y - 0.5)).toBeLessThan(1.5)
+  }
+})
+
+test('there and back', () => {
+  for (const frame of [WHOLE, f({ turn: 1, flip: true, tilt: -7, box: [0.2, 0.3, 0.6, 0.9] })]) {
+    const { to, from } = mapped(frame, [300, 200], 2.5)
+    from(to([40, 70])).forEach((v, i) => expect(v).toBeCloseTo([40, 70][i]!))
   }
 })
 

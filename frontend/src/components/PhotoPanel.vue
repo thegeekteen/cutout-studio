@@ -8,7 +8,8 @@ import MixedMark from './MixedMark.vue'
 
 const props = defineProps<{ settings: PhotoSettings[]; ids: string[]; growth?: number; back: boolean }>() // back: each has a picture to put behind it
 const emit = defineEmits<{ change: [Partial<PhotoSettings>, string[]] }>()
-const { mine, set } = usePanel<PhotoSettings>(props, (s, ids) => emit('change', s, ids))
+const { mine, set, flush } = usePanel<PhotoSettings>(props, (s, ids) => emit('change', s, ids))
+defineExpose({ flush })
 
 const QUALITY = { 1: 'Original', 2: '2× larger', 4: '4× larger' }
 const BACKGROUND = { keep: 'Keep', remove: 'Remove', color: 'Colour', blur: 'Blur', picture: 'Picture' } as const

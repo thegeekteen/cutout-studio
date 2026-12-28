@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { api, image, sheetImage, type Box, type Change, type Frame, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Sticker, type Watch } from './api'
+import { api, image, sheetImage, type Box, type Change, type Extra, type Frame, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Sticker, type Watch } from './api'
 
 export const state = reactive({
   projects: null as Project[] | null,
@@ -200,6 +200,11 @@ export async function setFrame(id: string, frame: Frame | null): Promise<boolean
   return ok
 }
 export const autoLight = (ids: string[]) => edit(() => api.autoLight(ids), (l) => l.forEach(put))
+export async function setExtras(id: string, extras: Extra[]): Promise<boolean> {
+  let ok = false
+  await edit(() => api.setExtras(id, extras), (p) => { put(p); ok = true })
+  return ok
+}
 /** A picture to put behind these photos. */
 export const setBack = async (ids: string[], from: File | string) => {
   await edit(() => api.setBack(ids, from), (l) => l.forEach(put))

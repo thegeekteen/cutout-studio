@@ -1,4 +1,4 @@
-import type { Box, Change, Frame, Health, Kind, Listing, Mark, Patch, Picture as Public, Project as PublicProject, Sections, Settings, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
+import type { Box, Change, Extra, Frame, Health, Kind, Listing, Mark, Patch, Picture as Public, Project as PublicProject, Sections, Settings, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
 import * as backup from './backup'
 import { bytes, type Files, Refused } from './files'
 import { DPI } from './imaging'
@@ -207,6 +207,14 @@ export class Core {
     return p.public()
   }
 
+  extras = async (id: string): Promise<Extra[]> => this.studio.get(id).saved.extras ?? []
+  async setExtras(id: string, extras: Extra[]) {
+    const p = this.studio.get(id)
+    await this.studio.setExtras(p, extras)
+    await this.projects.touch(p.saved.project)
+    return p.public()
+  }
+
   // touching up: the page asks for each spot, and hands in all of them at the end
   heal = (p: Pixels, hole: Plane): Promise<Pixels> => this.pool.run('heal', p, hole)
   marksIn = (p: Pixels, area: Mark, more: number): Promise<Mark[]> => this.pool.run('marksIn', p, area, more)
@@ -241,7 +249,7 @@ export class Core {
       const p = this.ready(id, 'sticker')
       // the outline keeps its millimetres
       return this.pool.run('sticker', id, p.content(), { ...p.settings, size_in: size }, Math.min(200, 1000 / size))
-    } else if (what === 'look' || what === 'whole' || what === 'bare' || what === 'ground') {
+    } else if (what === 'look' || what === 'whole' || what === 'bare' || what === 'ground' || what === 'clean') {
       const p = this.ready(id, 'photo')
       return p.alone(() => this.pool.run('look', id, p.asked(), what, size))
     } else {

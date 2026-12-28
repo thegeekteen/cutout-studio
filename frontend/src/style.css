@@ -270,6 +270,19 @@ legend { padding: 0 0 8px; color: var(--soft); font-size: 13px; font-weight: 600
 aside .chosen > .more { margin-top: 16px; }
 .more[open] > * + * { margin-top: 14px !important; }
 
+/* ---------- text and drawings ---------- */
+.marking { touch-action: none; user-select: none; }
+.marking.area { cursor: crosshair; }
+.marks textarea { width: 100%; min-height: 66px; padding: 9px 12px; resize: vertical; border-radius: 8px; border: 1px solid var(--line); background: #174540; color: var(--ink); font: inherit; }
+.emoji { display: grid; grid-template-columns: repeat(auto-fit, minmax(28px, 1fr)); gap: 2px; }
+.emoji button { min-height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 21px; line-height: 1; }
+.emoji button:hover:not(:disabled) { background: #ffffff1c; }
+.pens { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.pens button { min-height: 38px; padding: 0 4px; border: 1px solid var(--line); border-radius: 9px; background: none; font-weight: 550; }
+.pens button:hover { background: #ffffff0d; }
+.pens button[aria-checked='true'] { border-color: var(--yellow); background: #ffd44714; }
+.fonts button { padding: 0 4px; }
+
 /* ---------- before and after ---------- */
 .compare { user-select: none; touch-action: none; cursor: ew-resize; }
 .compare.near { cursor: grab; }

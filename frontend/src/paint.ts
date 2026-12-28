@@ -102,5 +102,6 @@ export async function pixelsOf(name: string, w?: number, h?: number): Promise<Pi
   const g = c.getContext('2d', { willReadFrequently: true })!
   g.imageSmoothingQuality = 'high'
   g.drawImage(i, 0, 0, c.width, c.height)
-  return g.getImageData(0, 0, c.width, c.height)
+  const { width, height, data } = g.getImageData(0, 0, c.width, c.height)
+  return { width, height, data } // a plain object: copies of an ImageData lose its size
 }

@@ -88,17 +88,30 @@ export function framed(p: Pixels, f: Frame, size = sizeOf(f, [p.width, p.height]
   return out
 }
 
-/** The brush work, for a picture of only the kept part. `most`: the long side of what the brush works on. */
-export function follow(strokes: Stroke[], f: Frame, size: Size, most: number): Stroke[] {
+/** Between spots of the photo as it came and of its kept part, `z` times as large. */
+export function mapped(f: Frame, size: Readonly<Size>, z: number) {
   const m = source(f, size)
   const [W, H] = turned(f.turn, size)
+  const [x0, y0] = [f.box[0] * W, f.box[1] * H]
+  return {
+    to: ([x, y]: readonly [number, number]): [number, number] => {
+      const [u, v] = [x - m.e, y - m.f]
+      return [(m.a * u + m.c * v - x0) * z, (m.b * u + m.d * v - y0) * z]
+    },
+    from: ([x, y]: readonly [number, number]): [number, number] => {
+      const [s, t] = [x / z + x0, y / z + y0]
+      return [m.a * s + m.b * t + m.e, m.c * s + m.d * t + m.f]
+    },
+  }
+}
+
+/** The brush work, for a picture of only the kept part. `most`: the long side of what the brush works on. */
+export function follow(strokes: Stroke[], f: Frame, size: Size, most: number): Stroke[] {
   const k = Math.max(...size) / most
   const z = most / Math.max(...sizeOf(f, size))
   const round = (v: number) => Math.round(v * 10) / 10
-  const move = ([x, y]: readonly [number, number]): [number, number] => {
-    const [u, v] = [x * k - m.e, y * k - m.f]
-    return [round((m.a * u + m.c * v - f.box[0] * W) * z), round((m.b * u + m.d * v - f.box[1] * H) * z)]
-  }
+  const { to } = mapped(f, size, z)
+  const move = ([x, y]: readonly [number, number]) => to([x * k, y * k]).map(round) as [number, number]
   return strokes.map((s) => {
     const out: Stroke = { ...s, radius: round(s.radius * k * z), points: s.points.map(move) }
     if (s.box) {

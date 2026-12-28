@@ -1,13 +1,15 @@
-import type { Frame, PhotoSettings } from '../types'
+import type { Extra, Frame, PhotoSettings } from '../types'
 import { blurred } from './blur'
 import { bordered } from './border'
 import * as codec from './codec'
 import { hex } from './colour'
 import { type Files, Refused } from './files'
-import { framed, planned, sizeOf } from './frame'
+import { draw, hide, placed } from './extras'
+import { fonts } from './fonts'
+import { framed, planned, sizeOf, WHOLE } from './frame'
 import { NO_LIGHT, shade, tone } from './light'
 import { onto } from './onto'
-import { crop, type Pixels, type Size } from './pixels'
+import { crop, over, type Pixels, type Size } from './pixels'
 import { resize } from './resize'
 
 // The finished photo: the picture itself, its light, the crop, and what is behind it. All of it is quick, so
@@ -22,12 +24,14 @@ export interface Asked {
   large: boolean // made larger by the model
   cut: boolean // with its cutout
   frame: Frame | null
+  extras: Extra[]
+  input: Size
 }
 
-/** For the page. `whole`: before cropping. `bare`: without its light and what is behind it; that is `ground`, without its light too. */
-export type Part = 'look' | 'whole' | 'bare' | 'ground'
+/** For the page. `whole`: before cropping. `bare`: without its light and what is behind it; that is `ground`, without its light too. `clean`: without text and drawings. */
+export type Part = 'look' | 'whole' | 'bare' | 'ground' | 'clean'
 export function partOf(a: Asked, part: Part): Asked {
-  if (part !== 'look') a = { ...a, s: { ...a.s, border: 0, round: 0, size_px: null } }
+  if (part !== 'look') a = { ...a, extras: [], s: { ...a.s, border: 0, round: 0, size_px: null } }
   if (part === 'whole') return { ...a, frame: null, s: { ...a.s, edges: 0 } }
   if (part === 'ground') return { ...a, s: { ...a.s, ...NO_LIGHT } }
   if (part === 'bare') return { ...a, s: { ...a.s, ...NO_LIGHT, background: a.cut ? 'remove' : 'keep' } }
@@ -40,6 +44,18 @@ function filling(p: Pixels, [w, h]: Size): Pixels {
   const q = resize(p, [Math.max(Math.round(p.width * k), w), Math.max(Math.round(p.height * k), h)], 'lanczos', true)
   const [x, y] = [(q.width - w) >> 1, (q.height - h) >> 1]
   return q.width === w && q.height === h ? q : crop(q, [x, y, x + w, y + h])
+}
+
+/** Text and drawings. Without a canvas, in the tests, only parts are hidden. */
+async function add(p: Pixels, a: Asked) {
+  const place = placed(a.frame ?? WHOLE, a.input, p.width)
+  hide(p, a.extras, place)
+  if (typeof OffscreenCanvas === 'undefined' || a.extras.every((e) => e.kind === 'hide')) return
+  await fonts()
+  const g = new OffscreenCanvas(p.width, p.height).getContext('2d')
+  if (!g) throw new Refused('This picture is too large for this device.')
+  draw(g, a.extras, place)
+  over(p, g.getImageData(0, 0, p.width, p.height), 0, 0)
 }
 
 /** The finished photo, or one of at most this many pixels long for looking at. */
@@ -77,5 +93,7 @@ export async function finished(files: Files, id: string, a: Asked, most = Infini
   if (only === 'ground' && ground) return ground
   if (ground) onto(out, ground)
   else if (a.cut && s.background === 'color') onto(out, hex(s.color))
-  return bordered(shade(out, s), edge, hex(s.border_color), s.round)
+  shade(out, s)
+  if (a.extras.length) await add(out, a)
+  return bordered(out, edge, hex(s.border_color), s.round)
 }

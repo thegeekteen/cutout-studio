@@ -152,7 +152,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
   <main v-else-if="state.defaults" class="empty">
     <button type="button" class="drop mat" @click="picker?.click()">
       <strong>{{ view === 'photo' ? 'Drop photos here' : 'Drop pictures here' }}</strong>
-      <span>{{ view === 'photo' ? 'to make them sharper and larger, or to take the background away.' : 'to turn them into stickers with an outline, ready for the Cricut.' }}</span>
+      <span>{{ view === 'photo' ? 'to make them sharper and larger, change the background, crop them, or add text.' : 'to turn them into stickers with an outline, ready for the Cricut.' }}</span>
       <span>Or click to choose them. JPG, PNG or WebP, as many as you like.</span>
     </button>
   </main>

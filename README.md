@@ -1,6 +1,6 @@
 # Cutout Studio
 
-Drop in pictures, get back large transparent PNGs with a sticker outline, ready for Cricut Print Then Cut. It also makes ordinary photos sharper and larger, or takes their background away.
+Drop in pictures, get back large transparent PNGs with a sticker outline, ready for Cricut Print Then Cut. It is also an easy photo editor: sharper and larger, another background, crop, light, text.
 
 It is a web page without a server behind it: your browser does all the work, on your own graphics card. No picture leaves your device.
 
@@ -74,9 +74,10 @@ The other tab of a project, with its own list. For each photo, or for several ti
 - **Light:** "Improve automatically", ready-made looks such as black and white, and sliders for brightness, contrast, colour and warmth. Hold "Hold to see before" to compare. For several ticked photos it is under "Light and colour" in the panel; each one is then improved by itself.
 - **Border and corners:** a border in any colour, and round corners. With a square crop, corners at 100 make a circle.
 - **Download as:** JPG, PNG or WebP, and how long the longest side may be, for example 1080 pixels.
-- **Touch up:** see below. Touch up and Cutout always show the whole photo.
+- **Text & draw:** text in four fonts, emoji, pen, marker, arrow, line, box and oval. Click something with "Select" to move, change or delete it, also much later. "Hide" turns a face, a name or a number into blocks. All of it stays with what is under it when you crop or enlarge the photo.
+- **Touch up:** see below. Touch up and Cutout always show the whole photo, without crop and text.
 
-Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab; of a cropped photo, only what you kept. Unless you choose otherwise, see-through photos download as PNG and others as JPG. Large photos take longest, especially without a graphics card.
+Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab; of a cropped photo, only what you kept. The light and hidden parts go along; text and drawings do not. Unless you choose otherwise, see-through photos download as PNG and others as JPG. Large photos take longest, especially without a graphics card.
 
 ## Touch up
 
@@ -101,7 +102,7 @@ The storage belongs to the address: `localhost:8701` and another port or website
 
 ## For developers
 
-- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `photo.ts` puts a finished photo together: `light.ts` for light and looks, `frame.ts` for cropping and turning. The page uses both too, to show a change while you drag. `heal.ts`: fills small spots; `spots.ts`: finds them. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
+- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `photo.ts` puts a finished photo together: `light.ts` for light and looks, `frame.ts` for cropping and turning, `extras.ts` for text and drawings. The page uses them too, to show a change while you drag. `heal.ts`: fills small spots; `spots.ts`: finds them. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
 - `frontend/src/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
 - `frontend/src/` is Vue 3 and TypeScript. `view.ts` is moving and zooming, for the brush and for before and after; how fast is at its top. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
 - `tools/models/export.py` turns the published weights into what WebGPU can run; `birefnet.py` is the model it needs for that. `Dockerfile` calls it, so this is the only Python left, and only for building.
@@ -127,6 +128,7 @@ Cutout Studio stands on the work of others, who gave it away for everyone to use
 - [Vue](https://vuejs.org) (MIT) is what the page is built with.
 - [client-zip](https://github.com/Touffy/client-zip) (MIT) by David Junger makes the zip files.
 - [Figtree](https://github.com/erikdkennedy/figtree) (SIL Open Font License) by Erik Kennedy is the typeface, packed by [Fontsource](https://fontsource.org).
+- [Pacifico](https://github.com/googlefonts/Pacifico), [Anton](https://github.com/googlefonts/AntonFont) and [DM Serif Display](https://github.com/googlefonts/dm-fonts) (all SIL Open Font License) are the other fonts for text on photos.
 
 **Methods**
 

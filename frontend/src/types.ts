@@ -41,6 +41,27 @@ export interface Frame {
   box: Box // in parts of the turned photo, 0 to 1
 }
 
+export type Font = 'plain' | 'script' | 'poster' | 'serif'
+/** Text on a photo. Places and sizes are in pixels of the photo as it came. */
+export interface TextItem {
+  kind: 'text'
+  text: string
+  at: [number, number] // its middle
+  size: number
+  angle: number // clockwise, on the finished photo
+  color: string
+  font: Font
+  style: 'plain' | 'outline' | 'box'
+}
+/** Something drawn. All but the pen and the marker go from the first point to the last. */
+export interface DrawnItem {
+  kind: 'pen' | 'marker' | 'line' | 'arrow' | 'box' | 'oval' | 'hide'
+  points: [number, number][]
+  width: number
+  color: string
+}
+export type Extra = TextItem | DrawnItem
+
 export type Kind = 'sticker' | 'photo'
 export type Change = Partial<Settings> | Partial<PhotoSettings>
 
@@ -85,6 +106,7 @@ export interface Photo extends Any {
   kind: 'photo'
   settings: PhotoSettings
   frame: Frame | null // null = all of it
+  extras_count: number // text and drawings
   back: boolean // has a picture to put behind it
   whole: [number, number] // pixels at this quality, before cropping
   output: [number, number] // of the finished file

@@ -8,7 +8,7 @@ import { resize } from '../src/core/resize'
 import { distance2, parts } from '../src/core/shapes'
 import { type Models, SIZES } from '../src/core/studio'
 import { unzip } from '../src/core/zip'
-import type { Frame, Kind, Patch, PhotoSettings, Picture, Project, Settings, SheetItem } from '../src/types'
+import type { Extra, Frame, Kind, Patch, PhotoSettings, Picture, Project, Settings, SheetItem } from '../src/types'
 
 // The rules of the app, with stand-ins for the two models and storage in memory.
 
@@ -549,6 +549,29 @@ test('a border, round corners, and how it is downloaded', async () => {
   await core.changeSome(here, 'photo', [p.id], { border: 5, size_px: 100 })
   expect((await core.list(here)).defaults.photo).toMatchObject({ border: 0, size_px: 100 })
   await expect(core.change(p.id, { settings: { size_px: 3.5 } })).rejects.toThrow(/not valid/)
+})
+
+test('text and drawings: kept, checked, and what is hidden stays hidden', async () => {
+  const p = await photo('cat.png', { quality: 2 })
+  models.jobs.length = 0
+  const extras: Extra[] = [
+    { kind: 'hide', points: [[70, 70], [110, 330]], width: 1, color: '#000000' }, // over the left edge of the red block
+    { kind: 'text', text: 'Hello', at: [150, 40], size: 30, angle: 0, color: '#ffffff', font: 'plain', style: 'outline' },
+    { kind: 'pen', points: [[10, 10], [20, 30]], width: 4, color: '#ff0000' },
+  ]
+  expect(await core.setExtras(p.id, extras)).toMatchObject({ extras_count: 3, status: 'ready' })
+  expect(await (await start()).extras(p.id)).toEqual(extras)
+  const mixed = (c: number[]) => expect(c[1]! > 30 && c[1]! < 245, `${c}`).toBe(true) // neither red nor white
+  mixed(at(await opened(await core.download(p.id)), 164, 400))
+  expect(at(await opened(await core.view('clean', p.id, 800)), 164, 400)[1]).toBeLessThan(25)
+  // it stays with the photo when that is cropped and turned, and goes along to a sticker
+  await core.change(p.id, { frame: { flip: true, turn: 0, tilt: 0, box: [0.2, 0, 1, 1] } })
+  mixed(at(await opened(await core.download(p.id)), 600 - 120 - 164, 400))
+  expect(models.jobs).toEqual([])
+  const s = await core.makeSticker(p.id)
+  mixed(at(await opened(await core.view('before', s.id)), 300 - 60 - 82, 200))
+  await expect(core.setExtras(p.id, [{ ...extras[1]!, at: [NaN, 0] } as Extra])).rejects.toThrow(/not valid/)
+  expect(await core.setExtras(p.id, [{ ...extras[1]!, text: ' ' } as Extra])).toMatchObject({ extras_count: 0 })
 })
 
 test('settings of a photo changed while it is worked on', async () => {

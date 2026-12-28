@@ -1,7 +1,8 @@
-import type { Frame, Light, Mark, Patch, Settings, Stroke } from '../types'
+import type { Extra, Frame, Light, Mark, Patch, Settings, Stroke } from '../types'
 import * as codec from './codec'
 import { bytes, copyFile, type Files, Refused } from './files'
 import { withCleanColours } from './foreground'
+import { hide, placed } from './extras'
 import { follow, framed } from './frame'
 import { heal } from './heal'
 import * as im from './imaging'
@@ -277,10 +278,11 @@ export const jobs = {
   /** What the light sliders should say for this photo. */
   auto: async (files: Files, id: string) => auto(await open(files, at(id, 'thumb.png'))),
 
-  /** The kept part of a photo as a file of its own, with its light and its brush work. */
-  async kept(files: Files, id: string, own_alpha: boolean, light: Light, frame: Frame, strokes: Stroke[], most = EDITOR) {
+  /** The kept part of a photo as a file of its own, with its light and its brush work. What was hidden stays hidden. */
+  async kept(files: Files, id: string, own_alpha: boolean, light: Light, frame: Frame, extras: Extra[], strokes: Stroke[], most = EDITOR) {
     const p = tone(await current(files, id, own_alpha), light)
-    return { data: await encode(framed(p, frame)), strokes: follow(strokes, frame, [p.width, p.height], most) }
+    const kept = framed(p, frame)
+    return { data: await encode(hide(kept, extras, placed(frame, [p.width, p.height], kept.width))), strokes: follow(strokes, frame, [p.width, p.height], most) }
   },
 
   /** What is wanted of the finished sticker: the picture, its cut line, or both. */

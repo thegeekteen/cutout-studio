@@ -7,6 +7,7 @@ import BrushEditor from './BrushEditor.vue'
 import CompareStage from './CompareStage.vue'
 import CropEditor from './CropEditor.vue'
 import LightEditor from './LightEditor.vue'
+import MarkEditor from './MarkEditor.vue'
 import NameField from './NameField.vue'
 import PhotoPanel from './PhotoPanel.vue'
 import TouchEditor from './TouchEditor.vue'
@@ -15,15 +16,17 @@ const props = defineProps<{ picture: Photo; many: boolean }>()
 const emit = defineEmits<{ close: []; step: [number]; sticker: [] }>()
 
 const p = computed(() => props.picture)
-type Tab = 'look' | 'crop' | 'light' | 'touch' | 'fix'
+type Tab = 'look' | 'crop' | 'light' | 'mark' | 'touch' | 'fix'
 const tab = ref<Tab>('look')
-const cropper = useTemplateRef('cropper'), lighter = useTemplateRef('lighter')
+const cropper = useTemplateRef('cropper'), lighter = useTemplateRef('lighter'), marker = useTemplateRef('marker'), panel = useTemplateRef('panel')
 let last: Promise<unknown> = Promise.resolve()
 const apply = (s: Partial<PhotoSettings>, ids: string[]) => { last = Promise.all([last, change(ids[0]!, s)]) }
 /** What is chosen here is saved. The other tabs would still show the old one before that. */
 async function kept() {
+  panel.value?.flush()
   lighter.value?.keep()
   await cropper.value?.keep()
+  await marker.value?.keep()
   await last
 }
 async function go(to: Tab) {
@@ -55,6 +58,7 @@ useCover(dialog, (e) => {
 const making = ref(false)
 async function sticker() {
   making.value = true
+  await kept()
   if (await makeSticker(p.value)) emit('sticker')
   making.value = false
 }
@@ -80,6 +84,7 @@ async function away() {
       <button type="button" role="tab" :aria-selected="tab === 'look'" :aria-pressed="tab === 'look'" @click="go('look')">Settings</button>
       <button type="button" role="tab" :aria-selected="tab === 'crop'" :aria-pressed="tab === 'crop'" :disabled="!ready" @click="go('crop')">Crop</button>
       <button type="button" role="tab" :aria-selected="tab === 'light'" :aria-pressed="tab === 'light'" :disabled="!ready" @click="go('light')">Light</button>
+      <button type="button" role="tab" :aria-selected="tab === 'mark'" :aria-pressed="tab === 'mark'" :disabled="!ready" @click="go('mark')">Text &amp; draw</button>
       <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="go('touch')">Touch up</button>
       <button
         v-if="canFix || p.settings.background !== 'keep'" type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!canFix"
@@ -91,6 +96,7 @@ async function away() {
 
     <CropEditor v-if="tab === 'crop'" ref="cropper" :picture="p" @done="go('look')" />
     <LightEditor v-else-if="tab === 'light'" ref="lighter" :picture="p" @change="apply" @done="go('look')" />
+    <MarkEditor v-else-if="tab === 'mark'" ref="marker" :picture="p" @done="go('look')" />
     <TouchEditor v-else-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
     <BrushEditor v-else-if="tab === 'fix'" :picture="p" />
     <template v-else>
@@ -104,7 +110,7 @@ async function away() {
           </p>
           <p v-if="p.status === 'failed'" class="hint bad">That did not work: {{ p.error }} <button type="button" class="link" @click="retry(p.id)">Try again</button></p>
         </div>
-        <PhotoPanel :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" :back="p.back" @change="apply" />
+        <PhotoPanel ref="panel" :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" :back="p.back" @change="apply" />
         <button v-if="canFix" type="button" class="btn" @click="tab = 'fix'">Put back or erase parts</button>
         <div class="foot">
           <button type="button" class="btn" :disabled="making" @click="sticker">Make a sticker of this</button>

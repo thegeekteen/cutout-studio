@@ -17,4 +17,4 @@ export function useCover(el: Readonly<Ref<HTMLElement | null>>, keys: (e: Keyboa
 }
 
 /** Is the user typing or dragging something that needs these keys itself? */
-export const busyField = (e: KeyboardEvent) => (e.target as HTMLElement).matches('input:not([type=range],[type=checkbox])')
+export const busyField = (e: KeyboardEvent) => (e.target as HTMLElement).matches('textarea, input:not([type=range],[type=checkbox])')
