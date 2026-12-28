@@ -69,7 +69,7 @@ The size is the longest side, outline included.
 The other tab of a project, with its own list. For each photo, or for several ticked ones:
 
 - **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are.
-- **Background:** keep it, remove it, or put a colour there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. Fix the cutout with the same brush.
+- **Background:** keep it, remove it, or put a colour there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. **Put back or erase parts**, also in the tab **Cutout**, is the same brush as for stickers.
 - **Touch up:** see below.
 
 Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab. See-through photos download as PNG, others as JPG. Large photos take longest, especially without a graphics card.

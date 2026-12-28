@@ -60,10 +60,10 @@ async function away() {
       <button type="button" role="tab" :aria-selected="tab === 'look'" :aria-pressed="tab === 'look'" @click="tab = 'look'">Settings</button>
       <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="tab = 'touch'">Touch up</button>
       <button
-        type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!canFix"
-        :title="canFix ? undefined : 'For when the background is removed'" @click="tab = 'fix'"
+        v-if="canFix || p.settings.background !== 'keep'" type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!canFix"
+        title="Put back or erase parts" @click="tab = 'fix'"
       >
-        Fix the cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
+        Cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
       </button>
     </div>
 
@@ -81,6 +81,7 @@ async function away() {
           <p v-if="p.status === 'failed'" class="hint bad">That did not work: {{ p.error }} <button type="button" class="link" @click="retry(p.id)">Try again</button></p>
         </div>
         <PhotoPanel :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" @change="(s, ids) => change(ids[0]!, s)" />
+        <button v-if="canFix" type="button" class="btn" @click="tab = 'fix'">Put back or erase parts</button>
         <div class="foot">
           <button type="button" class="btn" :disabled="making" @click="sticker">Make a sticker of this</button>
           <button v-if="many" type="button" class="btn" @click="useForAll(p)">Use these for all photos</button>
