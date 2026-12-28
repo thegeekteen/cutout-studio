@@ -531,6 +531,26 @@ test('another background: blurred, or a picture', async () => {
   expect((await files.list(`pictures/${s.id}`)).filter((n) => n.startsWith('back'))).toEqual([])
 })
 
+test('a border, round corners, and how it is downloaded', async () => {
+  const p = await photo('cat.png', { quality: 1 })
+  expect(await core.change(p.id, { settings: { border: 10, border_color: '#0000ff' } })).toMatchObject({ output: [360, 460], edge: 30, ends: 'jpg', see_through: false })
+  let m = await core.download(p.id)
+  let i = await opened(m)
+  expect([m.name, i.width, i.height, at(i, 0, 0), at(i, 29, 200), at(i, 30, 100)]).toEqual(['cat.jpg', 360, 460, [0, 0, 255, 255], [0, 0, 255, 255], [255, 255, 255, 255]])
+  expect(await core.change(p.id, { settings: { round: 50 } })).toMatchObject({ ends: 'png', see_through: true })
+  i = await opened(await core.download(p.id))
+  expect([at(i, 0, 0)[3], at(i, 180, 2), at(i, 40, 40).slice(0, 3)]).toEqual([0, [0, 0, 255, 255], [0, 0, 255]])
+  // chosen as JPG it cannot be see-through; the size is exactly what was asked for
+  await core.change(p.id, { settings: { format: 'jpg', size_px: 200 }, frame: { flip: false, turn: 0, tilt: 5, box: [0.2, 0.2, 0.8, 0.7] } })
+  m = await core.download(p.id)
+  i = await opened(m)
+  expect([m.name, Math.max(i.width, i.height), at(i, 0, 0)]).toEqual(['cat.jpg', 200, [255, 255, 255, 255]])
+  expect(await core.one(p.id)).toMatchObject({ output: [i.width, i.height] })
+  await core.changeSome(here, 'photo', [p.id], { border: 5, size_px: 100 })
+  expect((await core.list(here)).defaults.photo).toMatchObject({ border: 0, size_px: 100 })
+  await expect(core.change(p.id, { settings: { size_px: 3.5 } })).rejects.toThrow(/not valid/)
+})
+
 test('settings of a photo changed while it is worked on', async () => {
   models.shut()
   const { id } = await add('a.png', undefined, 'photo')

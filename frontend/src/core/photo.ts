@@ -1,9 +1,10 @@
 import type { Frame, PhotoSettings } from '../types'
 import { blurred } from './blur'
+import { bordered } from './border'
 import * as codec from './codec'
 import { hex } from './colour'
 import { type Files, Refused } from './files'
-import { framed, sizeOf } from './frame'
+import { framed, planned, sizeOf } from './frame'
 import { NO_LIGHT, shade, tone } from './light'
 import { onto } from './onto'
 import { crop, type Pixels, type Size } from './pixels'
@@ -26,6 +27,7 @@ export interface Asked {
 /** For the page. `whole`: before cropping. `bare`: without its light and what is behind it; that is `ground`, without its light too. */
 export type Part = 'look' | 'whole' | 'bare' | 'ground'
 export function partOf(a: Asked, part: Part): Asked {
+  if (part !== 'look') a = { ...a, s: { ...a.s, border: 0, round: 0, size_px: null } }
   if (part === 'whole') return { ...a, frame: null, s: { ...a.s, edges: 0 } }
   if (part === 'ground') return { ...a, s: { ...a.s, ...NO_LIGHT } }
   if (part === 'bare') return { ...a, s: { ...a.s, ...NO_LIGHT, background: a.cut ? 'remove' : 'keep' } }
@@ -52,12 +54,14 @@ export async function finished(files: Files, id: string, a: Asked, most = Infini
     return p
   }
   const { s, frame } = a
-  const k = Math.min(most / Math.max(...(frame ? sizeOf(frame, a.full) : a.full)), 1)
-  const size: Size = [Math.max(Math.round(a.full[0] * k), 1), Math.max(Math.round(a.full[1] * k), 1)]
+  const kept = frame ? sizeOf(frame, a.full) : a.full
+  const { inner, edge } = planned(kept, s.border, Math.min(most, s.size_px ?? Infinity))
+  const k = Math.max(...inner) / Math.max(...kept)
+  const size: Size = frame ? [Math.max(Math.round(a.full[0] * k), 1), Math.max(Math.round(a.full[1] * k), 1)] : inner
   const name = a.large ? 'large' : 'input'
   const quick = Number.isFinite(most) && Math.max(...size) <= VIEW ? await open(`${name}_view.png`) : null
   let out = resize(quick ?? (await there(`${name}.png`)), size, 'lanczos', true)
-  const cropped = (p: Pixels) => (frame ? framed(p, frame) : p)
+  const cropped = (p: Pixels) => (frame ? framed(p, frame, inner) : p)
   let ground: Pixels | null = null
   if (a.cut) {
     const art = resize(await there('art.png'), size)
@@ -73,5 +77,5 @@ export async function finished(files: Files, id: string, a: Asked, most = Infini
   if (only === 'ground' && ground) return ground
   if (ground) onto(out, ground)
   else if (a.cut && s.background === 'color') onto(out, hex(s.color))
-  return shade(out, s)
+  return bordered(shade(out, s), edge, hex(s.border_color), s.round)
 }

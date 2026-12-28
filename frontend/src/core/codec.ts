@@ -29,5 +29,6 @@ const lossy = async (p: Pixels, type: string, quality: number) => {
   return canvas(p).convertToBlob({ type, quality })
 }
 export const jpeg = (p: Pixels) => lossy(p, 'image/jpeg', 0.95)
+export const webp = (p: Pixels) => lossy(p, 'image/webp', 0.95)
 /** Quick and small, only for looking at. */
 export const view = (p: Pixels) => lossy(p, 'image/webp', 0.9)

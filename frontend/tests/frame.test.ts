@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { checked, follow, framed, isWhole, lay, shrunk, sizeOf, towards, WHOLE, widest } from '../src/core/frame'
+import { checked, follow, framed, isWhole, lay, shrunk, sizeOf, planned, towards, WHOLE, widest } from '../src/core/frame'
 import { blank, type Box, type Pixels, type Size } from '../src/core/pixels'
 import type { Frame } from '../src/types'
 
@@ -79,6 +79,14 @@ test('the brush work and the picture on the page go to the same place as the pix
     expect(Math.abs(m[0]! * (u + 0.5) + m[2]! * (v + 0.5) + m[4]! - x - 0.5)).toBeLessThan(1.5)
     expect(Math.abs(m[1]! * (u + 0.5) + m[3]! * (v + 0.5) + m[5]! - y - 0.5)).toBeLessThan(1.5)
   }
+})
+
+test('sizes with a border and a limit', () => {
+  expect(planned([300, 400], 0)).toEqual({ inner: [300, 400], edge: 0, total: [300, 400] })
+  expect(planned([300, 400], 10)).toEqual({ inner: [300, 400], edge: 30, total: [360, 460] })
+  expect(planned([300, 400], 10, 230)).toEqual({ inner: [150, 200], edge: 15, total: [180, 230] })
+  for (const most of [16, 99, 333, 1080]) expect(Math.max(...planned([1237, 911], 7.5, most).total)).toBe(most)
+  expect(planned([300, 400], 0, 5000).total).toEqual([300, 400])
 })
 
 test('nothing cropped is no crop', () => {

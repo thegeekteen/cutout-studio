@@ -94,11 +94,11 @@ async function away() {
     <TouchEditor v-else-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
     <BrushEditor v-else-if="tab === 'fix'" :picture="p" />
     <template v-else>
-      <CompareStage :before="image(p, 'before')" :after="after" :frame="p.frame" :input="p.input" :size="p.output" :working="working" :progress="p.progress" />
+      <CompareStage :before="image(p, 'before')" :after="after" :frame="p.frame" :input="p.input" :size="p.output" :edge="p.edge" :working="working" :progress="p.progress" />
       <div class="side">
         <div class="result">
           <strong>{{ pixels(p.output) }}</strong>
-          <span class="hint">{{ pixels(p.output) === pixels(p.input) ? 'The size it came in.' : `Was ${pixels(p.input)}.` }} Downloads as {{ p.see_through ? 'PNG' : 'JPG' }}.</span>
+          <span class="hint">{{ pixels(p.output) === pixels(p.input) ? 'The size it came in.' : `Was ${pixels(p.input)}.` }} Downloads as {{ { jpg: 'JPG', png: 'PNG', webp: 'WebP' }[p.ends] }}.</span>
           <p v-if="p.missing.length && !p.strokes_count" class="tag maybe">
             Part may be missing. <button type="button" class="link" @click="tab = 'fix'">Have a look</button>
           </p>

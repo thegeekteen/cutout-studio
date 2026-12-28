@@ -21,6 +21,7 @@ export const EDITOR = 1500 // long side of the pictures the brush works on
 export const PREVIEW = 1000
 export const LIMITS = { editor: EDITOR, file: 60 * 1024 * 1024, pixels: 120_000_000 } // the tests make them smaller
 
+export type Ending = 'jpg' | 'png' | 'webp'
 export type Kind = 'sticker' | 'photo'
 export interface Facts {
   own_alpha: boolean // came with a see-through background
@@ -253,9 +254,12 @@ export const jobs = {
 
   look: async (files: Files, id: string, a: Asked, part: Part, most: number) => codec.view(await finished(files, id, partOf(a, part), most, part)),
 
-  async photoFile(files: Files, id: string, a: Asked, seeThrough: boolean) {
+  async photoFile(files: Files, id: string, a: Asked, ends: Ending): Promise<{ data: Blob; ends: Ending }> {
     const p = await finished(files, id, a)
-    return seeThrough ? encode(p) : codec.jpeg(p)
+    if (ends === 'png') return { data: await encode(p), ends }
+    if (ends === 'jpg') return { data: await codec.jpeg(onto(p, [255, 255, 255])), ends } // it cannot be see-through
+    const data = await codec.webp(p)
+    return { data, ends: data.type === 'image/webp' ? ends : 'png' } // some browsers cannot make them
   },
 
   /** A picture to put behind a photo. */

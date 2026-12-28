@@ -19,6 +19,18 @@ export function sizeOf(f: Frame, size: Readonly<Size>): Size {
   return [long(f.box[2] - f.box[0], W), long(f.box[3] - f.box[1], H)]
 }
 
+/** The sizes of a finished photo: what is kept of it, its border, and both together. `most` limits the long side. */
+export function planned([w, h]: Readonly<Size>, border: number, most = Infinity): { inner: Size; edge: number; total: Size } {
+  const [long, thick] = [Math.max(w, h), (Math.min(w, h) * border) / 100]
+  let [inner, edge]: [Size, number] = [[w, h], Math.round(thick)]
+  if (long + 2 * edge > most) {
+    edge = Math.round((most * thick) / (long + 2 * thick))
+    const k = (most - 2 * edge) / long
+    inner = [Math.max(Math.round(w * k), 1), Math.max(Math.round(h * k), 1)]
+  }
+  return { inner, edge, total: [inner[0] + 2 * edge, inner[1] + 2 * edge] }
+}
+
 /** Where a spot of the turned and straightened photo comes from: u = a·x + b·y + e, v = c·x + d·y + f. */
 function source({ flip, turn, tilt }: Frame, [w, h]: Readonly<Size>) {
   const t = (tilt * Math.PI) / 180
@@ -32,23 +44,23 @@ function source({ flip, turn, tilt }: Frame, [w, h]: Readonly<Size>) {
   return { a: u[0], b: u[1], c: v[0], d: v[1], e: from(u, w / 2), f: from(v, h / 2) }
 }
 
-/** The kept part of a photo. Quarter turns and flips do not change a single pixel. */
-export function framed(p: Pixels, f: Frame): Pixels {
+/** The kept part of a photo. Quarter turns and flips do not change a single pixel. `size` may differ by a pixel from what rounding gives. */
+export function framed(p: Pixels, f: Frame, size = sizeOf(f, [p.width, p.height])): Pixels {
   const { width: w, height: h } = p
   const [W, H] = turned(f.turn, [w, h])
-  const out = blank(...sizeOf(f, [w, h]))
-  const [X, Y] = [Math.min(Math.round(f.box[0] * W), W - out.width), Math.min(Math.round(f.box[1] * H), H - out.height)]
+  const out = blank(...size)
+  const [X, Y] = [Math.max(Math.min(Math.round(f.box[0] * W), W - out.width), 0), Math.max(Math.min(Math.round(f.box[1] * H), H - out.height), 0)]
+  const within = (v: number, most: number) => (v < 0 ? 0 : v > most ? most : v)
   const m = source(f, [w, h])
   if (!f.tilt) {
     const [a, b] = [new Uint32Array(p.data.buffer, p.data.byteOffset, w * h), new Uint32Array(out.data.buffer)]
     for (let y = 0, i = 0; y < out.height; y++)
       for (let x = 0; x < out.width; x++, i++) {
         const [s, t] = [x + X + 0.5, y + Y + 0.5]
-        b[i] = a[Math.floor(m.c * s + m.d * t + m.f) * w + Math.floor(m.a * s + m.b * t + m.e)]!
+        b[i] = a[within(Math.floor(m.c * s + m.d * t + m.f), h - 1) * w + within(Math.floor(m.a * s + m.b * t + m.e), w - 1)]!
       }
     return out
   }
-  const within = (v: number, most: number) => (v < 0 ? 0 : v > most ? most : v)
   for (let y = 0, o = 0; y < out.height; y++)
     for (let x = 0; x < out.width; x++, o += 4) {
       const [s, t] = [x + X + 0.5, y + Y + 0.5]

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
+import { ref, useTemplateRef, watch } from 'vue'
 import type { PhotoSettings } from '../api'
 import { usePanel } from '../panel'
 import { setBack, state } from '../store'
@@ -12,6 +12,18 @@ const { mine, set } = usePanel<PhotoSettings>(props, (s, ids) => emit('change', 
 
 const QUALITY = { 1: 'Original', 2: '2× larger', 4: '4× larger' }
 const BACKGROUND = { keep: 'Keep', remove: 'Remove', color: 'Colour', blur: 'Blur', picture: 'Picture' } as const
+
+const FORMAT = { auto: 'Auto', jpg: 'JPG', png: 'PNG', webp: 'WebP' } as const
+const long = ref('')
+const wrong = ref(false)
+watch(() => mine.size_px, (v) => { if (!wrong.value) long.value = v ? String(v) : '' }, { immediate: true })
+function limit() {
+  const v = long.value.trim() === '' ? null : Number(long.value)
+  wrong.value = v !== null && !(Number.isInteger(v) && v >= 16 && v <= 20000)
+  if (!wrong.value) set({ size_px: v }, 500)
+}
+/** Open from the start when something in there is chosen. After that it is up to the user. */
+const open = { border: !!mine.border || !!mine.round, file: mine.format !== 'auto' || mine.size_px !== null }
 
 const picker = useTemplateRef('picker')
 function pick(b: keyof typeof BACKGROUND) {
@@ -53,5 +65,34 @@ function picked(e: Event) {
       <button v-if="mine.background === 'picture'" type="button" class="btn" @click="picker?.click()">Choose another picture</button>
       <input ref="picker" type="file" accept="image/jpeg,image/png,image/webp" hidden @change="picked" />
     </fieldset>
+    <details class="more" :open="open.border">
+      <summary>Border and corners</summary>
+      <label class="slider">
+        <span>Border</span><output>{{ mine.border === undefined ? 'Mixed' : mine.border ? `${mine.border} %` : 'None' }}</output>
+        <input :value="mine.border ?? 0" type="range" min="0" max="20" step="0.5" @input="set({ border: +($event.target as HTMLInputElement).value }, 250)" />
+      </label>
+      <ColourPick v-if="mine.border !== 0" :color="mine.border_color" @pick="(border_color, wait) => set({ border_color }, wait)" />
+      <label class="slider">
+        <span>Round corners</span><output>{{ mine.round === undefined ? 'Mixed' : mine.round || 'None' }}</output>
+        <input :value="mine.round ?? 0" type="range" min="0" max="100" @input="set({ round: +($event.target as HTMLInputElement).value }, 250)" />
+      </label>
+      <p v-if="mine.round === 100" class="hint">A square photo becomes a circle. The tab Crop makes it square.</p>
+    </details>
+    <details class="more" :open="open.file">
+      <summary>Download as</summary>
+      <div class="seg">
+        <button v-for="(label, f) in FORMAT" :key="f" type="button" :aria-pressed="mine.format === f" @click="set({ format: f })">{{ label }}</button>
+      </div>
+      <p v-if="mine.format === 'auto'" class="hint">PNG when a part is see-through, otherwise JPG.</p>
+      <p v-else-if="mine.format === 'jpg'" class="hint">See-through parts become white.</p>
+      <div class="row">
+        <label class="grow">
+          <span>Longest side <MixedMark v-if="mine.size_px === undefined" /></span>
+          <span class="row"><input v-model="long" type="text" inputmode="numeric" placeholder="Full" :aria-invalid="wrong" @input="limit" /> px</span>
+        </label>
+      </div>
+      <p v-if="wrong" class="hint bad">A whole number from 16 to 20000, or nothing for the full size.</p>
+      <p v-else class="hint">Makes it smaller, for example 1080 for Instagram. To make it larger, use Quality.</p>
+    </details>
   </div>
 </template>

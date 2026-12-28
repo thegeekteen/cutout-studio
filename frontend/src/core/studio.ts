@@ -1,8 +1,8 @@
 import type { Box, Change, Frame, Patch, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
 import { type Files, Refused } from './files'
-import { checked, sizeOf, WHOLE } from './frame'
+import { checked, planned, sizeOf, WHOLE } from './frame'
 import * as im from './imaging'
-import { EDITOR, type Facts, type Kind, LIMITS, type Pool, type Shown } from './jobs'
+import { EDITOR, type Ending, type Facts, type Kind, LIMITS, type Pool, type Shown } from './jobs'
 import { LOOKS, NO_LIGHT, plain } from './light'
 import type { Enlarger } from './models/runner'
 import type { Asked } from './photo'
@@ -20,12 +20,13 @@ export const SIZES = {
 }
 export const DEFAULTS: { sticker: Settings; photo: PhotoSettings } = {
   sticker: { outline: true, outline_mm: 5, color: '#ffffff', smooth: 50, fill_holes: true, size_in: null, paper: 'letter' },
-  photo: { quality: 4, background: 'keep', color: '#ffffff', blur: 40, ...NO_LIGHT },
+  photo: { quality: 4, background: 'keep', color: '#ffffff', blur: 40, border: 0, border_color: '#ffffff', round: 0, format: 'auto', size_px: null, ...NO_LIGHT },
 }
 
 /** What new photos start with. The rest belongs to the photo it was chosen for. */
+const OWN = new Set(['border', 'border_color', 'round', ...Object.keys(NO_LIGHT)])
 export const lasting = (kind: Kind, change: Change): Change =>
-  kind === 'sticker' ? change : Object.fromEntries(Object.entries(change).filter(([k, v]) => !(k in NO_LIGHT) && v !== 'picture'))
+  kind === 'sticker' ? change : Object.fromEntries(Object.entries(change).filter(([k, v]) => !OWN.has(k) && v !== 'picture'))
 
 export const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12)
 export const now = () => Date.now() / 1000
@@ -48,6 +49,8 @@ const CHECKS: Record<Kind, Record<string, (v: unknown) => boolean>> = {
     size_in: (v) => v === null || number(1, im.MAX_IN)(v), paper: (v) => v === 'letter' || v === 'a4',
   },
   photo: { quality: (v) => v === 1 || v === 2 || v === 4, background: (v) => ['keep', 'remove', 'color', 'blur', 'picture'].includes(v as string), color: colour, blur: number(1, 100),
+    border: number(0, 30), border_color: colour, round: number(0, 100),
+    format: (v) => ['auto', 'jpg', 'png', 'webp'].includes(v as string), size_px: (v) => v === null || (Number.isInteger(v) && number(16, 20000)(v)),
     light: number(-100, 100), contrast: number(-100, 100), shadows: number(-100, 100), highlights: number(-100, 100),
     vivid: number(-100, 100), warm: number(-100, 100), edges: number(0, 100), look: (v) => typeof v === 'string' && Object.hasOwn(LOOKS, v),
   },
@@ -145,6 +148,7 @@ export class Picture {
   /** Does this photo need one of the models for what is asked of it now? */
   lacks = () => this.kind === 'photo' && ((this.wantsLarge() && !this.facts.large) || (this.wantsCut() && !this.facts.cut))
   seeThrough = () => this.wantsCut() && ['keep', 'remove'].includes(this.photo.background)
+  ends = (): Ending => (this.photo.format === 'auto' ? (this.seeThrough() || this.photo.round ? 'png' : 'jpg') : this.photo.format)
   asked = (): Asked => ({ s: { ...this.photo }, full: this.grown(this.photo.quality), large: this.wantsLarge(), cut: this.wantsCut(), frame: this.saved.frame ?? null })
 
   // ---------- for the user ----------
@@ -153,7 +157,10 @@ export class Picture {
     const { name } = this.saved
     return this.alone(async () => {
       if (this.deleted) throw new Refused('That picture is gone.')
-      if (this.kind === 'photo') return [[`${name}.${this.seeThrough() ? 'png' : 'jpg'}`, await this.pool.run('photoFile', this.id, this.asked(), this.seeThrough())]]
+      if (this.kind === 'photo') {
+        const f = await this.pool.run('photoFile', this.id, this.asked(), this.ends())
+        return [[`${name}.${f.ends}`, f.data]]
+      }
       const f = await this.pool.run('stickerFile', this.id, this.content(), { ...this.settings }, png, svg)
       const out: [string, Blob | string][] = []
       if (f.png) out.push([`${name}.png`, f.png])
@@ -168,6 +175,7 @@ export class Picture {
     const shown = this.ready && !photo ? await this.show().catch(() => null) : null
     const size = shown?.finish?.size
     const whole = photo ? this.grown(this.photo.quality) : null
+    const plan = whole && planned(saved.frame ? sizeOf(saved.frame, whole) : whole, this.photo.border, this.photo.size_px ?? undefined)
     const editable = this.ready && (!photo || this.wantsCut())
     const three = (v: number) => Math.round(v * 1000) / 1000
     return {
@@ -178,8 +186,10 @@ export class Picture {
       frame: saved.frame ?? null,
       back: !!saved.back,
       whole,
-      output: whole && saved.frame ? sizeOf(saved.frame, whole) : whole,
-      see_through: photo ? this.seeThrough() : true,
+      output: plan?.total ?? null,
+      edge: plan?.edge ?? 0,
+      ends: photo ? this.ends() : null,
+      see_through: photo ? this.seeThrough() || this.photo.round > 0 : true,
       width_in: size ? three(size[0]) : null,
       height_in: size ? three(size[1]) : null,
       pieces: shown?.pieces ?? null,

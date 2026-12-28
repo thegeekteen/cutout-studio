@@ -72,9 +72,11 @@ The other tab of a project, with its own list. For each photo, or for several ti
 - **Background:** keep it, remove it, blur it, or put a colour or a picture of your own there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. **Put back or erase parts**, also in the tab **Cutout**, is the same brush as for stickers.
 - **Crop:** drag the frame, or choose a shape. Turn, flip and straighten are there too. It is saved as you go, and "Back to the whole photo" undoes it, also much later. A crop belongs to one photo, so "Use these for all photos" leaves it out.
 - **Light:** "Improve automatically", ready-made looks such as black and white, and sliders for brightness, contrast, colour and warmth. Hold "Hold to see before" to compare. For several ticked photos it is under "Light and colour" in the panel; each one is then improved by itself.
+- **Border and corners:** a border in any colour, and round corners. With a square crop, corners at 100 make a circle.
+- **Download as:** JPG, PNG or WebP, and how long the longest side may be, for example 1080 pixels.
 - **Touch up:** see below. Touch up and Cutout always show the whole photo.
 
-Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab; of a cropped photo, only what you kept. See-through photos download as PNG, others as JPG. Large photos take longest, especially without a graphics card.
+Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab; of a cropped photo, only what you kept. Unless you choose otherwise, see-through photos download as PNG and others as JPG. Large photos take longest, especially without a graphics card.
 
 ## Touch up
 

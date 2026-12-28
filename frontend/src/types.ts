@@ -26,6 +26,11 @@ export interface PhotoSettings extends Light {
   background: 'keep' | 'remove' | 'color' | 'blur' | 'picture'
   color: string
   blur: number // how much, 1 to 100
+  border: number // in percent of the short side
+  border_color: string
+  round: number // the corners, 0 to 100
+  format: 'auto' | 'jpg' | 'png' | 'webp'
+  size_px: number | null // the long side is at most this; null = as large as it is
 }
 
 /** What is kept of a photo. It is flipped first, then turned, then made straight around its middle. */
@@ -82,7 +87,9 @@ export interface Photo extends Any {
   frame: Frame | null // null = all of it
   back: boolean // has a picture to put behind it
   whole: [number, number] // pixels at this quality, before cropping
-  output: [number, number]
+  output: [number, number] // of the finished file
+  edge: number // pixels of border in that
+  ends: 'jpg' | 'png' | 'webp'
   see_through: boolean
 }
 export type Picture = Sticker | Photo
