@@ -638,19 +638,6 @@ describe('backup', () => {
     expect(models.jobs).toEqual([])
   }, 60000)
 
-  test('a folder of the first version, from before there were projects', async () => {
-    const p = await done('a.png')
-    const folder = [...files.all].filter(([n]) => !n.startsWith('projects/')).map(([n, b]) => [`data/${n}`, b] as [string, Blob])
-    const json = folder.find(([n]) => n.endsWith('picture.json'))!
-    const { project: _, shown: __, ...rest } = JSON.parse(await json[1].text())
-    json[1] = new Blob([JSON.stringify(rest)])
-    const other = await start(new MemoryFiles())
-    await other.openBackup([...folder, ['data/models/x.pth', new Blob(['x'])]])
-    const [q] = await other.listProjects()
-    expect(q).toMatchObject({ name: 'My first project', stickers: 1, ready: 1 })
-    expect((await other.list(q!.id)).pictures[0]!.width_in).toBe(p.width_in)
-  })
-
   test('something else is refused and leaves nothing', async () => {
     await done('a.png')
     const before = [...files.all.keys()].sort()

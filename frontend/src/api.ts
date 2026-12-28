@@ -88,7 +88,7 @@ export const api = {
   downloadSheet: (id: string, svg: boolean) => save(call('downloadSheet', [id, svg])),
   downloadProject: (id: string, svg: boolean) => save(call('downloadProject', [id, svg])),
   saveBackup: () => save(call('saveBackup')),
-  openBackup: (from: Blob | [string, Blob][], step: (f: number) => void) => call<number>('openBackup', [from], step),
+  openBackup: (zip: Blob, step: (f: number) => void) => call<number>('openBackup', [zip], step),
 }
 
 // ---------- pictures to look at ----------

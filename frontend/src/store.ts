@@ -347,11 +347,10 @@ export async function doAgain(pictures: Picture[]) {
 
 /** How far opening a backup is, 0 to 1. */
 export const opening = ref<number | null>(null)
-export async function openBackup(files: File[]) {
-  if (!files.length || opening.value !== null) return
+export async function openBackup(zip?: File) {
+  if (!zip || opening.value !== null) return
   opening.value = 0
-  const zip = files.length === 1 && !files[0]!.webkitRelativePath
-  await edit(() => api.openBackup(zip ? files[0]! : files.map((f) => [f.webkitRelativePath || f.name, f]), (f) => (opening.value = f)), () => {})
+  await edit(() => api.openBackup(zip, (f) => (opening.value = f)), () => {})
   opening.value = null
   poll()
 }

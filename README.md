@@ -44,7 +44,7 @@ A project is the folder around one job. It has a tab for stickers, with their sh
 - To sort pictures, tick them and choose **Move**. A moved sticker leaves the sheets of its old project. If you move it back, it returns to its place there, unless you changed that sheet meanwhile.
 - All projects share one queue. You can work in one while another is still being processed.
 
-What you had before there were projects is in "My first project". Click the name to change it.
+Click the name of a project to change it.
 
 ## Stickers
 
@@ -78,7 +78,6 @@ In the storage of your browser, on this device only, saved as you work. It survi
 
 - **Save a backup** (on the page with all projects) makes one zip of everything.
 - **Open a backup** puts it back, here or in another browser. It never replaces what is there.
-- **Open an old data folder** takes over the `data/` folder of the first version of this app.
 
 The storage belongs to the address: `localhost:8701` and another port or website are separate. Only one tab at a time can be open; another one offers to take over.
 

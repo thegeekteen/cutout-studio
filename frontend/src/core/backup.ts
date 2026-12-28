@@ -4,8 +4,7 @@ import type { Sheet, Sheets } from './sheet'
 import { newId, type Saved, type Studio } from './studio'
 import { type Entry, zip } from './zip'
 
-// All projects in one zip, with the same folders as in the browser's storage. The first version of this app
-// kept its `data` folder the same way, so that one can be opened too.
+// All projects in one zip, with the same folders as in the browser's storage.
 
 export async function* everything(studio: Studio): AsyncIterable<Entry> {
   for (const folder of ['projects', 'sheets'])

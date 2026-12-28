@@ -274,9 +274,9 @@ export class Core {
     const day = new Date().toLocaleDateString('sv') // year-month-day
     return made(`Cutout Studio backup ${day}.zip`, await backup.save(this.studio))
   }
-  /** A zip, or the files of a folder. Comes back with the number of projects. */
-  async openBackup(from: Blob | [path: string, data: Blob][], step: (f: number) => void = () => {}): Promise<number> {
-    const files = Array.isArray(from) ? new Map(from.map(([path, b]) => [path, async () => b] as const)) : await unzip(from)
+  /** Comes back with the number of projects. */
+  async openBackup(file: Blob, step: (f: number) => void = () => {}): Promise<number> {
+    const files = await unzip(file)
     const running = this.studio.go
     const n = await backup.open(files, this.studio, this.sheets, this.projects, step)
     this.allow(running)
