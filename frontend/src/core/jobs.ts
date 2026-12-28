@@ -1,7 +1,8 @@
-import type { Mark, Patch, PhotoSettings, Settings, Stroke } from '../types'
+import type { Frame, Mark, Patch, PhotoSettings, Settings, Stroke } from '../types'
 import * as codec from './codec'
 import { bytes, copyFile, type Files, Refused } from './files'
 import { withCleanColours } from './foreground'
+import { follow, framed, sizeOf } from './frame'
 import { heal } from './heal'
 import * as im from './imaging'
 import { alphaOf, type Box, blank, crop, over, type Pixels, type Plane, plane, type Size, where } from './pixels'
@@ -74,13 +75,14 @@ async function drawing(files: Files, id: string, content: Size, settings: Settin
 }
 
 /** The finished photo, or a smaller one for looking at. */
-async function finishedPhoto(files: Files, id: string, s: PhotoSettings, full: Size, large: boolean, cut: boolean, seeThrough: boolean, most?: number) {
-  const k = most ? Math.min(most / Math.max(...full), 1) : 1
+async function finishedPhoto(files: Files, id: string, s: PhotoSettings, full: Size, large: boolean, cut: boolean, seeThrough: boolean, frame: Frame | null, most?: number) {
+  const k = most ? Math.min(most / Math.max(...(frame ? sizeOf(frame, full) : full)), 1) : 1
   const size: Size = [Math.max(Math.round(full[0] * k), 1), Math.max(Math.round(full[1] * k), 1)]
   const name = large ? 'large' : 'input'
-  const quick = most ? await files.read(at(id, `${name}_view.png`)) : null
+  const quick = most && Math.max(...size) <= VIEW ? await files.read(at(id, `${name}_view.png`)) : null
   const out = resize(quick ? await codec.read(quick) : await open(files, at(id, `${name}.png`)), size, 'lanczos', true)
-  if (!cut) return out
+  const done = () => (frame ? framed(out, frame) : out)
+  if (!cut) return done()
   const art = resize(await open(files, at(id, 'art.png')), size)
   const back = im.hex(s.color)
   for (let i = 0; i < out.data.length; i += 4) {
@@ -90,7 +92,7 @@ async function finishedPhoto(files: Files, id: string, s: PhotoSettings, full: S
     if (seeThrough) out.data[i + 3] = a
     else if (a < 255) for (let c = 0; c < 3; c++) out.data[i + c] = (out.data[i + c]! * a + back[c]! * (255 - a)) / 255 + 0.5
   }
-  return out
+  return done()
 }
 
 /** Base cutout and brush strokes: the art that gets its outline and size. */
@@ -268,12 +270,18 @@ export const jobs = {
     return { size, solid: where(alphaOf(out), (v) => v > 100) }
   },
 
-  look: async (files: Files, id: string, s: PhotoSettings, full: Size, large: boolean, cut: boolean, seeThrough: boolean, most: number) =>
-    codec.view(await finishedPhoto(files, id, s, full, large, cut, seeThrough, most)),
+  look: async (files: Files, id: string, s: PhotoSettings, full: Size, large: boolean, cut: boolean, seeThrough: boolean, frame: Frame | null, most: number) =>
+    codec.view(await finishedPhoto(files, id, s, full, large, cut, seeThrough, frame, most)),
 
-  async photoFile(files: Files, id: string, s: PhotoSettings, full: Size, large: boolean, cut: boolean, seeThrough: boolean) {
-    const p = await finishedPhoto(files, id, s, full, large, cut, seeThrough)
+  async photoFile(files: Files, id: string, s: PhotoSettings, full: Size, large: boolean, cut: boolean, seeThrough: boolean, frame: Frame | null) {
+    const p = await finishedPhoto(files, id, s, full, large, cut, seeThrough, frame)
     return seeThrough ? encode(p) : codec.jpeg(p)
+  },
+
+  /** The kept part of a photo as a file of its own, without its settings but with its brush work. */
+  async kept(files: Files, id: string, own_alpha: boolean, frame: Frame, strokes: Stroke[], most = EDITOR) {
+    const p = await current(files, id, own_alpha)
+    return { data: await encode(framed(p, frame)), strokes: follow(strokes, frame, [p.width, p.height], most) }
   },
 
   /** What is wanted of the finished sticker: the picture, its cut line, or both. */

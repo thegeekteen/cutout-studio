@@ -1,6 +1,6 @@
 import type { Answer, Call, Cancel } from './core/core.worker'
 import type { Pixels, Plane } from './core/pixels'
-import type { Box, Change, Health, Kind, Listing, Mark, Options, Patch, Picture, Project, Sections, Sheet, SheetBrief, SheetChange, Stroke } from './types'
+import type { Box, Change, Frame, Health, Kind, Listing, Mark, Options, Patch, Picture, Project, Sections, Sheet, SheetBrief, SheetChange, Stroke } from './types'
 export * from './types'
 
 // Everything is done in a worker, so the page stays quick. This is the page's side of it.
@@ -79,7 +79,7 @@ export const api = {
   move: (ids: string[], to: string) => call<Project>('move', [ids, to]),
   list: (project: string) => call<Listing>('list', [project]),
   add: (file: File, kind: Kind, project: string) => call<{ pictures: Picture[]; rejected: { name: string; reason: string }[] }>('add', [file, file.name || 'picture', kind, project]),
-  change: (id: string, body: { settings?: Change; name?: string; nothing_missing?: true; not_missing?: Box }) => call<Picture>('change', [id, body]),
+  change: (id: string, body: { settings?: Change; frame?: Frame | null; name?: string; nothing_missing?: true; not_missing?: Box }) => call<Picture>('change', [id, body]),
   changeSome: (project: string, kind: Kind, ids: string[], settings: Change) => call<Listing>('changeSome', [project, kind, ids, settings]),
   makeSticker: (id: string) => call<Picture>('makeSticker', [id]),
   remove: (ids: string[]) => call<void>('remove', [ids]),
@@ -118,6 +118,8 @@ type Shown = Pick<Picture, 'id' | 'revision'>
 export const image = (p: Shown, kind: 'thumb' | 'before' | 'input' | 'preview' | 'source' | 'base' | 'smart') => `${kind}/${p.id}/${kind === 'before' ? 0 : p.revision}`
 /** A finished photo, at most this many pixels long. */
 export const look = (p: Shown, most: number) => `look/${p.id}/${p.revision}/${most}`
+/** The same without its crop. */
+export const uncropped = (p: Shown, most: number) => `whole/${p.id}/${p.revision}/${most}`
 /** A finished sticker at one size, for a sheet. */
 export const stickerAt = (p: Shown, size: number) => `sticker/${p.id}/${p.revision}/${size}`
 export const sheetImage = (s: Pick<SheetBrief, 'id' | 'revision'>) => `sheet/${s.id}/${s.revision}`

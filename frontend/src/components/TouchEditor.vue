@@ -432,6 +432,7 @@ const tools: { id: Tool; name: string; about: string }[] = [
   </div>
 
   <div class="side">
+    <p v-if="picture.kind === 'photo' && picture.frame" class="hint">This shows the whole photo. Your crop stays.</p>
     <div class="tools three" role="radiogroup" aria-label="Brush">
       <button v-for="t in tools" :key="t.id" type="button" role="radio" :aria-checked="tool === t.id" :disabled="saving" @click="tool = t.id; moving = false">
         <strong>{{ t.name }}</strong><span>{{ t.about }}</span>

@@ -51,7 +51,7 @@ export function turnPlane(p: Plane, angle: number): Plane {
   return out
 }
 
-const cubic = (t: number) => {
+export const cubic = (t: number) => {
   const a = -0.5
   const [t2, t3] = [t * t, t * t * t]
   return [a * (t3 - 2 * t2 + t), (a + 2) * t3 - (a + 3) * t2 + 1, -(a + 2) * t3 + (2 * a + 3) * t2 - a * t, a * (t2 - t3)] as const

@@ -241,11 +241,23 @@ legend { padding: 0 0 8px; color: var(--soft); font-size: 13px; font-weight: 600
 .badge[aria-checked='false'] { background: var(--ground); border-color: var(--soft); color: var(--soft); }
 .area .badge { pointer-events: none; }
 
+/* ---------- cropping ---------- */
+.cropping { user-select: none; touch-action: none; }
+.cropping .under { position: absolute; }
+.cropbox { position: absolute; outline: 2px solid #fff; box-shadow: 0 0 0 200vmax #0c2624b8; cursor: move; }
+.cropbox:focus-visible { outline: 2px solid var(--yellow); outline-offset: 0; }
+.cropbox::before, .cropbox::after { content: ''; position: absolute; border: 0 solid #ffffff59; pointer-events: none; }
+.cropbox::before { inset: 0 33.33%; border-width: 0 1px; }
+.cropbox::after { inset: 33.33% 0; border-width: 1px 0; }
+.cropbox i { position: absolute; z-index: 1; width: 16px; height: 16px; margin: -8px; border: 2px solid var(--dark); border-radius: 5px; background: var(--yellow); }
+.cropbox i::after { content: ''; position: absolute; inset: -14px; }
+.shapes { display: grid; grid-template-columns: repeat(3, 1fr); }
+
 /* ---------- before and after ---------- */
 .compare { user-select: none; touch-action: none; cursor: ew-resize; }
 .compare.near { cursor: grab; }
 .compare > img, .compare .old { position: absolute; max-width: none; }
-.compare .old img { display: block; width: 100%; height: 100%; }
+.compare .old { overflow: hidden; }
 .grip { position: absolute; width: 3px; margin-left: -1.5px; background: var(--yellow); cursor: ew-resize; outline-offset: 4px; }
 .grip i { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--yellow); }
 .grip svg { width: 24px; fill: none; stroke: var(--dark); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

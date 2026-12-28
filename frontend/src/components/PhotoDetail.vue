@@ -5,6 +5,7 @@ import { busyField, useCover } from '../dialog'
 import { change, get, growth, makeSticker, pixels, question, remove, rename, retry, steps, useForAll } from '../store'
 import BrushEditor from './BrushEditor.vue'
 import CompareStage from './CompareStage.vue'
+import CropEditor from './CropEditor.vue'
 import NameField from './NameField.vue'
 import PhotoPanel from './PhotoPanel.vue'
 import TouchEditor from './TouchEditor.vue'
@@ -13,7 +14,18 @@ const props = defineProps<{ picture: Photo; many: boolean }>()
 const emit = defineEmits<{ close: []; step: [number]; sticker: [] }>()
 
 const p = computed(() => props.picture)
-const tab = ref<'look' | 'touch' | 'fix'>('look')
+type Tab = 'look' | 'crop' | 'touch' | 'fix'
+const tab = ref<Tab>('look')
+const cropper = useTemplateRef('cropper')
+/** Not before the crop is kept: the other tabs would still show the old one. */
+async function go(to: Tab) {
+  await cropper.value?.keep()
+  if (ready.value || to === 'look') tab.value = to
+}
+async function download() {
+  await cropper.value?.keep()
+  get((w) => api.download(p.value.id, w))
+}
 const canFix = computed(() => p.value.editor_width !== null)
 const ready = computed(() => p.value.status === 'ready')
 watch([canFix, ready], ([can, r]) => { if (!r || (!can && tab.value === 'fix')) tab.value = 'look' })
@@ -53,28 +65,30 @@ async function away() {
         <button type="button" class="btn quiet" aria-label="Previous photo" @click="$emit('step', -1)">‹</button>
         <button type="button" class="btn quiet" aria-label="Next photo" @click="$emit('step', 1)">›</button>
       </template>
-      <button type="button" class="btn main" :disabled="p.status !== 'ready'" @click="get((w) => api.download(p.id, w))">Download</button>
+      <button type="button" class="btn main" :disabled="p.status !== 'ready'" @click="download">Download</button>
     </header>
 
     <div class="seg tabs" role="tablist">
-      <button type="button" role="tab" :aria-selected="tab === 'look'" :aria-pressed="tab === 'look'" @click="tab = 'look'">Settings</button>
-      <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="tab = 'touch'">Touch up</button>
+      <button type="button" role="tab" :aria-selected="tab === 'look'" :aria-pressed="tab === 'look'" @click="go('look')">Settings</button>
+      <button type="button" role="tab" :aria-selected="tab === 'crop'" :aria-pressed="tab === 'crop'" :disabled="!ready" @click="go('crop')">Crop</button>
+      <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="go('touch')">Touch up</button>
       <button
         v-if="canFix || p.settings.background !== 'keep'" type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!canFix"
-        title="Put back or erase parts" @click="tab = 'fix'"
+        title="Put back or erase parts" @click="go('fix')"
       >
         Cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
       </button>
     </div>
 
-    <TouchEditor v-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
+    <CropEditor v-if="tab === 'crop'" ref="cropper" :picture="p" @done="go('look')" />
+    <TouchEditor v-else-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
     <BrushEditor v-else-if="tab === 'fix'" :picture="p" />
     <template v-else>
-      <CompareStage :before="image(p, 'before')" :after="after" :size="p.output" :working="working" :progress="p.progress" />
+      <CompareStage :before="image(p, 'before')" :after="after" :frame="p.frame" :input="p.input" :size="p.output" :working="working" :progress="p.progress" />
       <div class="side">
         <div class="result">
           <strong>{{ pixels(p.output) }}</strong>
-          <span class="hint">{{ p.output[0] === p.input[0] ? 'The size it came in.' : `Was ${pixels(p.input)}.` }} Downloads as {{ p.see_through ? 'PNG' : 'JPG' }}.</span>
+          <span class="hint">{{ pixels(p.output) === pixels(p.input) ? 'The size it came in.' : `Was ${pixels(p.input)}.` }} Downloads as {{ p.see_through ? 'PNG' : 'JPG' }}.</span>
           <p v-if="p.missing.length && !p.strokes_count" class="tag maybe">
             Part may be missing. <button type="button" class="link" @click="tab = 'fix'">Have a look</button>
           </p>

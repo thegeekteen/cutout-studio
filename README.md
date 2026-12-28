@@ -70,9 +70,10 @@ The other tab of a project, with its own list. For each photo, or for several ti
 
 - **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are.
 - **Background:** keep it, remove it, or put a colour there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. **Put back or erase parts**, also in the tab **Cutout**, is the same brush as for stickers.
-- **Touch up:** see below.
+- **Crop:** drag the frame, or choose a shape. Turn, flip and straighten are there too. It is saved as you go, and "Back to the whole photo" undoes it, also much later. A crop belongs to one photo, so "Use these for all photos" leaves it out.
+- **Touch up:** see below. Touch up and Cutout always show the whole photo.
 
-Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab. See-through photos download as PNG, others as JPG. Large photos take longest, especially without a graphics card.
+Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab; of a cropped photo, only what you kept. See-through photos download as PNG, others as JPG. Large photos take longest, especially without a graphics card.
 
 ## Touch up
 
@@ -97,7 +98,7 @@ The storage belongs to the address: `localhost:8701` and another port or website
 
 ## For developers
 
-- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `heal.ts`: fills small spots; `spots.ts`: finds them. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
+- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `frame.ts`: cropping and turning photos, also for the page while you drag. `heal.ts`: fills small spots; `spots.ts`: finds them. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
 - `frontend/src/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
 - `frontend/src/` is Vue 3 and TypeScript. `view.ts` is moving and zooming, for the brush and for before and after; how fast is at its top. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
 - `tools/models/export.py` turns the published weights into what WebGPU can run; `birefnet.py` is the model it needs for that. `Dockerfile` calls it, so this is the only Python left, and only for building.

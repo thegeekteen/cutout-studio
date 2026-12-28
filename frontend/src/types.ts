@@ -14,6 +14,14 @@ export interface PhotoSettings {
   color: string
 }
 
+/** What is kept of a photo. It is flipped first, then turned, then made straight around its middle. */
+export interface Frame {
+  flip: boolean // left and right
+  turn: 0 | 1 | 2 | 3 // quarter turns clockwise
+  tilt: number // degrees clockwise
+  box: Box // in parts of the turned photo, 0 to 1
+}
+
 export type Kind = 'sticker' | 'photo'
 export type Change = Partial<Settings> | Partial<PhotoSettings>
 
@@ -57,6 +65,8 @@ export interface Sticker extends Any {
 export interface Photo extends Any {
   kind: 'photo'
   settings: PhotoSettings
+  frame: Frame | null // null = all of it
+  whole: [number, number] // pixels at this quality, before cropping
   output: [number, number]
   see_through: boolean
 }

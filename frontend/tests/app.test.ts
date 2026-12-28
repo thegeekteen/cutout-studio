@@ -8,7 +8,7 @@ import { resize } from '../src/core/resize'
 import { distance2, parts } from '../src/core/shapes'
 import { type Models, SIZES } from '../src/core/studio'
 import { unzip } from '../src/core/zip'
-import type { Kind, Patch, PhotoSettings, Picture, Project, Settings, SheetItem } from '../src/types'
+import type { Frame, Kind, Patch, PhotoSettings, Picture, Project, Settings, SheetItem } from '../src/types'
 
 // The rules of the app, with stand-ins for the two models and storage in memory.
 
@@ -448,6 +448,40 @@ test('a sticker made of a photo', async () => {
   await expect(core.makeSticker(s.id)).rejects.toThrow(/already/)
   await core.remove([p.id])
   expect((await core.download(s.id)).data.size).toBeGreaterThan(0)
+})
+
+test('a crop is done last, and needs no model', async () => {
+  const p = await photo('cat.png', { background: 'color', color: '#0000ff' }) // the red block is at 80 to 220 across, 80 to 320 down
+  models.jobs.length = 0
+  const frame: Frame = { flip: false, turn: 1, tilt: 0, box: [0.2, 0, 0.8, 1] } // 80 to 320 of the old height
+  const q = await core.change(p.id, { frame })
+  expect(q).toMatchObject({ status: 'ready', frame, whole: [1200, 1600], output: [960, 1200] })
+  const i = await opened(await core.download(p.id))
+  expect([i.width, i.height]).toEqual([960, 1200])
+  at(i, 480, 600).forEach((v, c) => near(v, [200, 20, 20, 255][c]!, 6))
+  at(i, 480, 100).forEach((v, c) => near(v, [0, 0, 255, 255][c]!, 6))
+  expect(await sized({ name: '', data: await core.view('look', p.id, 400) })).toEqual([320, 400])
+  expect(await sized({ name: '', data: await core.view('whole', p.id, 400) })).toEqual([300, 400])
+  // it stays when the settings change and after reopening, and belongs to this photo only
+  await core.changeSome(here, 'photo', [p.id], { quality: 1 })
+  expect(await (await start()).one(p.id)).toMatchObject({ frame, output: [240, 300] })
+  expect(await photo('b.png')).toMatchObject({ frame: null })
+  expect(await core.change(p.id, { frame: null })).toMatchObject({ frame: null, output: [300, 400] })
+  expect(models.jobs).toEqual(['mask'])
+  await expect(core.change(p.id, { frame: { ...frame, box: [0.5, 0, 0.2, 1] } })).rejects.toThrow(/not valid/)
+  await expect(core.change((await done('c.png')).id, { frame })).rejects.toThrow(/only for a photo/)
+})
+
+test('a sticker made of a cropped photo has only that part, with its brush work', async () => {
+  const p = await photo('cat.png', { background: 'remove', quality: 1 })
+  // the editor is twice the size of the photo here: the upper half of the red block goes
+  await core.paint(p.id, [{ mode: 'erase', smart: false, radius: 1, points: [], box: [0, 0, 600, 400] }])
+  await core.change(p.id, { frame: { flip: false, turn: 2, tilt: 0, box: [0, 0, 0.5, 1] } }) // the right half, upside down
+  const s = await wait((await core.makeSticker(p.id)).id)
+  expect(s).toMatchObject({ kind: 'sticker', name: 'cat', input: [150, 400], strokes_count: 1, touched: false })
+  await core.change(s.id, { settings: { outline: false, size_in: 3 } })
+  const i = await opened(await core.download(s.id))
+  near(i.width / i.height, 70 / 120, 0.02) // 150 to 220 across, 200 to 320 down
 })
 
 test('settings of a photo changed while it is worked on', async () => {

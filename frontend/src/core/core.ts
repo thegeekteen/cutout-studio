@@ -1,4 +1,4 @@
-import type { Box, Change, Health, Kind, Listing, Mark, Patch, Picture as Public, Project as PublicProject, Sections, Settings, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
+import type { Box, Change, Frame, Health, Kind, Listing, Mark, Patch, Picture as Public, Project as PublicProject, Sections, Settings, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
 import * as backup from './backup'
 import { bytes, type Files, Refused } from './files'
 import { DPI } from './imaging'
@@ -113,9 +113,10 @@ export class Core {
       return { pictures: [], rejected: [{ name, reason: e.message }] }
     }
   }
-  async change(id: string, body: { settings?: Change; name?: string; nothing_missing?: true; not_missing?: Box }) {
+  async change(id: string, body: { settings?: Change; frame?: Frame | null; name?: string; nothing_missing?: true; not_missing?: Box }) {
     const p = this.studio.get(id)
     if (body.settings) await this.studio.setSettings(p, merged(p.kind, p.saved.settings as never, body.settings))
+    if (body.frame !== undefined) await this.studio.setFrame(p, body.frame)
     if (body.name) await this.studio.rename(p, body.name)
     if (body.nothing_missing) await this.studio.nothingMissing(p)
     if (body.not_missing) await this.studio.nothingMissing(p, body.not_missing)
@@ -223,9 +224,9 @@ export class Core {
       const p = this.ready(id, 'sticker')
       // the outline keeps its millimetres
       return this.pool.run('sticker', id, p.content(), { ...p.settings, size_in: size }, Math.min(200, 1000 / size))
-    } else if (what === 'look') {
+    } else if (what === 'look' || what === 'whole') {
       const p = this.ready(id, 'photo')
-      return p.alone(() => this.pool.run('look', id, ...p.asked(), size))
+      return p.alone(() => this.pool.run('look', id, ...(what === 'whole' ? p.asked(null) : p.asked()), size))
     } else {
       this.ready(id)
       file = `editor_${what}.png`

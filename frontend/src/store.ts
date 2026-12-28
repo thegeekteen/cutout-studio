@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { api, image, sheetImage, type Box, type Change, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Sticker, type Watch } from './api'
+import { api, image, sheetImage, type Box, type Change, type Frame, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Sticker, type Watch } from './api'
 
 export const state = reactive({
   projects: null as Project[] | null,
@@ -193,6 +193,12 @@ export function changeSome(kind: Kind, ids: string[], s: Change) {
   return gather(`${project} ${kind} ${ids}`, s, (c) => api.changeSome(project, kind, ids, c), (l) => { if (project === state.project) take(l) })
 }
 export const change = (id: string, s: Change) => gather(id, s, (c) => api.change(id, { settings: c }), put)
+/** Which part of a photo is kept; null for all of it. */
+export async function setFrame(id: string, frame: Frame | null): Promise<boolean> {
+  let ok = false
+  await edit(() => api.change(id, { frame }), (p) => { put(p); ok = true })
+  return ok
+}
 export const rename = (id: string, name: string) => edit(() => api.change(id, { name }), put)
 export const nothingMissing = (id: string) => edit(() => api.change(id, { nothing_missing: true }), put)
 export const notMissing = (id: string, box: Box) => edit(() => api.change(id, { not_missing: [...box] }), put)
@@ -398,7 +404,7 @@ export const sizeText = (p: Picture) =>
 
 export const pixels = ([w, h]: [number, number]) => `${w} × ${h} px`
 /** How many times larger a photo really gets: large ones stop at a limit. */
-export const growth = (p: Photo) => Math.round((p.output[0] / p.input[0]) * 10) / 10
+export const growth = (p: Photo) => Math.round((p.whole[0] / p.input[0]) * 10) / 10
 /** What is done to a photo, in a few words. */
 export function done(p: Photo): string {
   const times = growth(p)

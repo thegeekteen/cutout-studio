@@ -373,6 +373,7 @@ const tools: { id: Tool; name: string; about: string }[] = [
   </div>
 
   <div class="side">
+    <p v-if="picture.kind === 'photo' && picture.frame" class="hint">This shows the whole photo. Your crop stays.</p>
     <div v-if="asked" class="found">
       <strong role="status">Part {{ step + 1 }} of {{ queue.length }}</strong>
       <template v-if="waits">

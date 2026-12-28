@@ -1,5 +1,6 @@
-import type { Box, Change, Patch, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
+import type { Box, Change, Frame, Patch, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
 import { type Files, Refused } from './files'
+import { checked, sizeOf } from './frame'
 import * as im from './imaging'
 import { EDITOR, type Facts, type Kind, LIMITS, type Pool, type Shown } from './jobs'
 import type { Enlarger } from './models/runner'
@@ -63,6 +64,7 @@ export interface Saved {
   error: string | null
   settings: Settings | PhotoSettings
   strokes: Stroke[]
+  frame?: Frame | null // photos only
   revision: number
   facts: Facts
   shown?: Shown & { revision: number }
@@ -133,7 +135,7 @@ export class Picture {
   /** Does this photo need one of the models for what is asked of it now? */
   lacks = () => this.kind === 'photo' && ((this.wantsLarge() && !this.facts.large) || (this.wantsCut() && !this.facts.cut))
   seeThrough = () => this.wantsCut() && this.photo.background !== 'color'
-  asked = () => [{ ...this.photo }, this.grown(this.photo.quality), this.wantsLarge(), this.wantsCut(), this.seeThrough()] as const
+  asked = (frame = this.saved.frame ?? null) => [{ ...this.photo }, this.grown(this.photo.quality), this.wantsLarge(), this.wantsCut(), this.seeThrough(), frame] as const
 
   // ---------- for the user ----------
 
@@ -155,6 +157,7 @@ export class Picture {
     const photo = this.kind === 'photo'
     const shown = this.ready && !photo ? await this.show().catch(() => null) : null
     const size = shown?.finish?.size
+    const whole = photo ? this.grown(this.photo.quality) : null
     const editable = this.ready && (!photo || this.wantsCut())
     const three = (v: number) => Math.round(v * 1000) / 1000
     return {
@@ -162,7 +165,9 @@ export class Picture {
       progress: three(this.progress), error: saved.error, settings: { ...saved.settings }, revision: saved.revision,
       fresh: !this.ready && !facts.done,
       input: facts.input,
-      output: photo ? this.grown(this.photo.quality) : null,
+      frame: saved.frame ?? null,
+      whole,
+      output: whole && saved.frame ? sizeOf(saved.frame, whole) : whole,
       see_through: photo ? this.seeThrough() : true,
       width_in: size ? three(size[0]) : null,
       height_in: size ? three(size[1]) : null,
@@ -244,12 +249,12 @@ export class Studio {
     return freeName(name, this.of(project).filter((p) => p !== but && p.kind === kind).map((p) => p.saved.name))
   }
 
-  async add(filename: string, data: Blob, kind: Kind, project: string, settings: Settings | PhotoSettings, strokes: Stroke[] = []): Promise<Picture> {
+  async add(filename: string, data: Blob, kind: Kind, project: string, settings: Settings | PhotoSettings, strokes: Stroke[] = [], limits = this.limits): Promise<Picture> {
     const id = newId()
     const added = Math.max(now(), ...this.names.values(), 0) + 1e-6
     this.names.set(id, added)
     try {
-      const facts = await this.pool.run('take', id, data, kind, this.limits)
+      const facts = await this.pool.run('take', id, data, kind, limits)
       const name = this.freeName(cleanName(filename.replace(/\.[^.]*$/, '')), project, kind)
       return await this.keep(this.fresh({ id, project, kind, name, added, settings: { ...settings }, strokes, facts }))
     } catch (e) {
@@ -268,6 +273,14 @@ export class Studio {
   async stickerOf(photo: Picture, settings: Settings): Promise<Picture> {
     const id = newId()
     const { saved } = photo
+    const { frame } = saved
+    if (frame) {
+      const { data, strokes } = await photo.alone(async () => {
+        if (photo.deleted) throw new Refused('That picture is gone.')
+        return this.pool.run('kept', photo.id, photo.facts.own_alpha, frame, saved.strokes, SIZES.editor)
+      })
+      return this.add(`${saved.name}.png`, data, 'sticker', saved.project!, settings, strokes, { ...this.limits, file: Infinity })
+    }
     return photo.alone(async () => {
       if (photo.deleted) throw new Refused('That picture is gone.')
       await this.pool.run('copy', photo.id, id, [...KEPT, ...(photo.facts.large ? ['large.png'] : [])])
@@ -356,6 +369,14 @@ export class Studio {
       p.saved.error = null
       this.wake()
     }
+    await p.save()
+  }
+
+  /** Which part of a photo is kept. Needs no models: it is done last, to the finished photo. */
+  async setFrame(p: Picture, frame: Frame | null) {
+    if (p.kind !== 'photo') throw new Refused('This works only for a photo.')
+    p.saved.frame = checked(frame)
+    p.saved.revision++
     await p.save()
   }
 
