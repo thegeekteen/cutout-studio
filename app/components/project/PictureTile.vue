@@ -32,7 +32,7 @@ const hint = computed(() => p.value.missing.length && !p.value.strokes_count)
       </template>
       <button type="button" role="checkbox" class="absolute top-0 left-0 rounded-[14px] p-2.5" :aria-checked="selected" :aria-label="`Select ${p.name}`" @click="$emit('select', $event)"><ProjectTick :on="selected" /></button>
     </div>
-    <div class="grid gap-0.5">
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-0.5">
       <div class="flex items-center gap-1">
         <BaseNameField class="-ml-1.5 flex-1" :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name" />
         <UButton :icon="CloseIcon" variant="ghost" size="sm" square class="max-md:size-10" :aria-label="`${p.fresh && p.status !== 'failed' ? 'Cancel' : 'Remove'} ${p.name}`" @click="remove([p])" />

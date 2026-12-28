@@ -15,7 +15,7 @@ const face = (p: Project['faces'][number]) => (p.status !== 'ready' ? image(p, '
       <BasePic v-for="p in project.faces" :key="p.id" :src="face(p)" alt="" lazy class="size-full min-h-0 min-w-0 object-contain" />
       <span v-if="!project.faces.length" class="place-self-center text-[13px] text-white/75">Nothing in it yet</span>
     </button>
-    <div class="grid gap-0.5">
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-0.5">
       <div class="flex items-center gap-1"><BaseNameField class="-ml-1.5 flex-1" :name="project.name" :save="(name) => renameProject(project.id, name)" aria-label="Project name" /><ProjectMenu :project="project" /></div>
       <p class="text-[13px] text-soft tabular-nums">{{ copying.has(project.id) ? 'Making a copy…' : contents(project) || 'Empty' }}</p>
       <BaseTag v-if="project.busy" kind="maybe" class="mt-1">{{ project.busy }} to go</BaseTag>

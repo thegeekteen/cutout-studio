@@ -10,7 +10,7 @@ defineEmits<{ open: [] }>()
     <button type="button" class="grid h-22 w-20 flex-none place-items-center rounded-[9px] bg-mat p-1.5 transition-[filter] hover:brightness-115" :aria-label="`Edit ${sheet.name}`" @click="$emit('open')">
       <BasePic :src="sheetImage(sheet)" alt="" class="max-h-full min-h-0 max-w-full rounded-[3px] bg-white/8 object-contain" />
     </button>
-    <div class="grid min-w-0 flex-1 gap-0.5">
+    <div class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5">
       <BaseNameField class="-ml-1.5" :name="sheet.name" :save="(name) => renameSheet(sheet.id, name)" aria-label="Name of the sheet" />
       <p class="text-[13px] text-soft">{{ sheet.count }} {{ sheet.count === 1 ? 'sticker' : 'stickers' }}, {{ sheet.pages }} {{ sheet.pages === 1 ? 'page' : 'pages' }}</p>
     </div>
