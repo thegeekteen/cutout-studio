@@ -80,6 +80,7 @@ interface Any {
   id: string
   project: string
   name: string
+  added: number // when: the order of the list
   status: 'queued' | 'processing' | 'ready' | 'failed'
   step: 'enlarging' | 'removing_background' | 'cleaning_edges' | null
   progress: number

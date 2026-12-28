@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { Kind } from '../api'
+import { isPdf } from '../pdf'
 import { VIEWS, toProject } from '../route'
 import { addFiles, naming, newProject } from '../store'
 
@@ -8,9 +9,11 @@ const box = useTemplateRef('box')
 const name = ref('')
 const kind = ref<Kind>('sticker')
 const busy = ref(false)
+const pdf = computed(() => !!naming.value?.files.some(isPdf))
+const what = computed(() => (pdf.value ? 'file' : 'picture'))
 
 watch(naming, async (n) => {
-  if (n) { name.value = ''; kind.value = 'sticker' }
+  if (n) { name.value = ''; kind.value = pdf.value ? 'photo' : 'sticker' }
   await nextTick()
   if (n) box.value?.showModal()
   else box.value?.close()
@@ -32,7 +35,7 @@ async function make() {
   <dialog ref="box" class="ask" aria-labelledby="new-project" @cancel.prevent="naming = null" @click.self="naming = null" @keydown.stop>
     <form v-if="naming" method="dialog" @submit.prevent="make">
       <h2 id="new-project">New project</h2>
-      <p v-if="naming.files.length">{{ naming.files.length === 1 ? 'Your picture goes' : `Your ${naming.files.length} pictures go` }} into it.</p>
+      <p v-if="naming.files.length">{{ naming.files.length === 1 ? `Your ${what} goes` : `Your ${naming.files.length} ${what}s go` }} into it.{{ pdf ? ' If a PDF has several pages, you choose them next.' : '' }}</p>
       <label class="field">Name<input v-model="name" type="text" maxlength="80" placeholder="New project" autocomplete="off" spellcheck="false" autofocus /></label>
       <div class="field">
         {{ naming.files.length ? 'Add as' : 'Start with' }}

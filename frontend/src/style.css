@@ -129,6 +129,16 @@ h2 + p + .places { margin-top: -8px; }
 .field { display: grid; gap: 6px; margin-bottom: 16px; color: #c3dad5; font-size: 13px; font-weight: 600; }
 .field input[type='text'] { flex: 1; width: 100%; min-width: 0; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); font-size: 15px; font-weight: 500; }
 .field input::placeholder { color: #7d9c96; }
+.ask.leaves { width: min(720px, calc(100vw - 32px)); }
+.leaves .row { flex-wrap: wrap; }
+.leaves p { flex: 1; margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.leaves ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(118px, 28%), 1fr)); gap: 12px; max-height: 56dvh; margin: 8px -8px 16px; padding: 8px; overflow: auto; }
+.leaves li button { position: relative; display: grid; gap: 6px; justify-items: center; width: 100%; padding: 10px 10px 6px; border: 0; border-radius: 10px; background: var(--ground); font-size: 13px; font-variant-numeric: tabular-nums; user-select: none; }
+.leaves li img { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; }
+.leaves li [aria-checked='false'] img { opacity: 0.4; }
+.leaves li [aria-checked='true'] { box-shadow: 0 0 0 3px var(--yellow); }
+.leaves [aria-checked='true'] .check { background: var(--yellow); border-color: var(--yellow); }
+.leaves [aria-checked='true'] .check svg { stroke: var(--dark); }
 .places { list-style: none; display: grid; gap: 4px; max-height: 40vh; margin: 12px -8px 16px; overflow: auto; }
 .places button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: 10px; background: none; text-align: left; }
 .places button:hover:not(:disabled) { background: #ffffff14; }

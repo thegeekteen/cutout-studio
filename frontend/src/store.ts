@@ -1,5 +1,6 @@
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { api, image, sheetImage, type Box, type Change, type Extra, type Frame, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Sticker, type Watch } from './api'
+import { isPdf, openPdf, type Pdf } from './pdf'
 
 export const state = reactive({
   projects: null as Project[] | null,
@@ -80,8 +81,10 @@ export function put(p: Picture) {
   if (p.project !== state.project) return // another one was opened meanwhile
   const old = state.pictures.find((q) => q.id === p.id)
   if (gone.has(p.id)) return
-  if (!old) state.pictures.push(p)
-  else if (p.revision >= old.revision) Object.assign(old, p)
+  if (!old) {
+    state.pictures.push(p)
+    state.pictures.sort((a, b) => a.added - b.added) // several are added at once, and a later one can be done first
+  } else if (p.revision >= old.revision) Object.assign(old, p)
 }
 
 // A list that was made before our last change would briefly undo it on screen.
@@ -159,14 +162,51 @@ export function enter(project: string) {
 /** Ticked on the main page. What was just added is ticked, so that its settings are one click away. */
 export const chosen = ref(new Set<string>())
 
+/** The dialog that asks which pages of a PDF to add. */
+export const picking = shallowRef<Pdf | null>(null)
+let settlePages: (pages: number[]) => void = () => {}
+export function answerPages(pages: number[]) {
+  picking.value = null
+  settlePages(pages)
+}
+function askPages(pdf: Pdf) {
+  picking.value = pdf
+  return new Promise<number[]>((done) => (settlePages = done))
+}
+
+/** Pictures, and the pages of PDFs. */
 export async function addFiles(files: Iterable<File>, kind: Kind, project = state.project) {
-  const queue = [...files]
+  const all = [...files]
   if (!state.uploading) chosen.value = new Set()
+  const pdfs = all.filter(isPdf)
+  await Promise.all([
+    addEach(all.filter((f) => !isPdf(f)), kind, project),
+    ...pdfs.map(async (f) => {
+      const mine = reading.then(() => pagesOf(f))
+      reading = mine
+      const from = await mine
+      if (!from) return
+      await addEach(from.pages.map((n) => () => from.pdf.page(n)), kind, project)
+      await attempt(from.pdf.close)
+    }),
+  ])
+}
+
+let reading: Promise<unknown> = Promise.resolve() // one PDF after another, so there is only one dialog
+async function pagesOf(file: File): Promise<{ pdf: Pdf; pages: number[] } | undefined> {
+  state.uploading++
+  const pdf = await attempt(() => openPdf(file))
+  state.uploading--
+  return pdf && { pdf, pages: pdf.count === 1 ? [1] : await askPages(pdf) }
+}
+
+/** Adds these, some of which may still have to be made. */
+async function addEach(queue: (File | (() => Promise<File>))[], kind: Kind, project: string) {
   state.uploading += queue.length
   const send = async () => {
     for (let f = queue.shift(); f; f = queue.shift()) {
-      const file = f
-      await edit(() => api.add(file, kind, project), (r) => {
+      const file = f instanceof File ? f : await attempt(f)
+      if (file) await edit(() => api.add(file, kind, project), (r) => {
         r.pictures.forEach(put)
         if (project === state.project) chosen.value = new Set([...chosen.value, ...r.pictures.map((p) => p.id)])
         r.rejected.forEach((x) => note(`${x.name}: ${x.reason}`))

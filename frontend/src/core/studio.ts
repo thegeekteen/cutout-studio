@@ -195,7 +195,7 @@ export class Picture {
     const editable = this.ready && (!photo || this.wantsCut())
     const three = (v: number) => Math.round(v * 1000) / 1000
     return {
-      id: this.id, project: saved.project!, kind: this.kind, name: saved.name, status: saved.status, step: this.step,
+      id: this.id, project: saved.project!, kind: this.kind, name: saved.name, added: saved.added, status: saved.status, step: this.step,
       progress: three(this.progress), error: saved.error, settings: { ...saved.settings }, revision: saved.revision,
       fresh: !this.ready && !facts.done,
       input: facts.input,

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, image, type Kind, type Photo, type Project, type Sticker } from '../api'
 import { VIEWS, home, inside, show, swap, toProjects, view } from '../route'
-import { addFiles, changeSome, chosen, get, making, moving, naming, newSheet, question, remove, renameProject, state, svgToo, waiting } from '../store'
+import { addFiles, changeSome, chosen, get, making, moving, naming, newSheet, picking, question, remove, renameProject, state, svgToo, waiting } from '../store'
 import LightPanel from './LightPanel.vue'
 import ModelsPanel from './ModelsPanel.vue'
 import NameField from './NameField.vue'
@@ -83,7 +83,7 @@ const progress = computed(() => {
 })
 
 function keys(e: KeyboardEvent) {
-  if (open.value || openSheet.value || question.value || moving.value || naming.value || (e.target as HTMLElement).matches('input')) return
+  if (open.value || openSheet.value || question.value || moving.value || naming.value || picking.value || (e.target as HTMLElement).matches('input')) return
   if (e.key === 'Escape') nothing()
   if (e.key === 'Delete' && selected.value.length) remove(selected.value)
   if (e.key === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); everything() }
@@ -106,7 +106,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
     <button v-if="ready.length && view === 'sticker'" type="button" class="btn" :disabled="arranging" @click="makeSheet"><span class="long">New sticker sheet</span><span class="short">Sheet</span></button>
     <button v-if="ready.length" type="button" class="btn main" :disabled="!!making.length" @click="zip()">Download<span class="long">&nbsp;all ({{ ready.length }})</span></button>
     <ProjectMenu v-if="project" :project="project" @gone="toProjects" />
-    <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp" hidden @change="picked" />
+    <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden @change="picked" />
   </header>
 
   <p v-if="state.health?.message" class="banner" role="status">{{ state.health.message }}</p>
@@ -153,7 +153,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
     <button type="button" class="drop mat" @click="picker?.click()">
       <strong>{{ view === 'photo' ? 'Drop photos here' : 'Drop pictures here' }}</strong>
       <span>{{ view === 'photo' ? 'to make them sharper and larger, change the background, crop them, or add text.' : 'to turn them into stickers with an outline, ready for the Cricut.' }}</span>
-      <span>Or click to choose them. JPG, PNG or WebP, as many as you like.</span>
+      <span>Or click to choose them. JPG, PNG, WebP or the pages of a PDF, as many as you like.</span>
     </button>
   </main>
 
