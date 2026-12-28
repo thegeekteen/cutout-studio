@@ -47,18 +47,23 @@ function without(p: Pixels, r: number, channels = 3): Pixels {
 
 const thickness = (on: Plane) => 2 * Math.sqrt(distance2(on).reduce((a, b) => Math.max(a, b), 0))
 
-/** The parts of a plane as marks, a little larger than what was found: soft edges go too. */
-function asMarks(on: Plane, x: number, y: number): Mark[] {
-  const p = parts(on, true)
-  return Array.from({ length: p.count }, (_, n): Mark => {
-    const l = n + 1
-    const [x0, y0, x1, y1] = p.box.subarray(l * 4, l * 4 + 4) as unknown as Box
+/** Every number in a plane as a mark. */
+function asMarks(label: Int32Array, w: number, x: number, y: number): Mark[] {
+  const boxes: Box[] = []
+  for (let i = 0; i < label.length; i++) {
+    if (!label[i]) continue
+    const b = (boxes[label[i]! - 1] ??= [w, Infinity, 0, 0])
+    const [k, j] = [i % w, Math.floor(i / w)]
+    b[0] = Math.min(b[0], k), b[1] = Math.min(b[1], j), b[2] = Math.max(b[2], k + 1), b[3] = Math.max(b[3], j + 1)
+  }
+  return boxes.map(([x0, y0, x1, y1], n): Mark => {
     const d = new Uint8Array((x1 - x0) * (y1 - y0))
-    for (let j = y0, i = 0; j < y1; j++) for (let k = x0; k < x1; k++, i++) d[i] = p.label[j * on.w + k] === l ? 255 : 0
+    for (let j = y0, i = 0; j < y1; j++) for (let k = x0; k < x1; k++, i++) d[i] = label[j * w + k] === n + 1 ? 255 : 0
     return { box: [x0 + x, y0 + y, x1 + x, y1 + y], d }
   })
 }
-const softEdge = (thick: number) => Math.min(Math.max(thick * 0.2, 1.5), 4)
+/** How far around a mark JPG leaves traces of it. */
+const softEdge = (thick: number) => Math.min(Math.max(thick * 0.25, 3), 5)
 
 /** How much of the picture `marksIn` needs to see. */
 export const around = ([x0, y0, x1, y1]: Box, w: number, h: number): Box => {
@@ -110,7 +115,7 @@ function differing({ part: { width: w, height: h }, inside, off, r }: Seen, more
   let any = false
   // every step adds to the ones before: a letter that runs into its surroundings at one step was found at an earlier one
   for (let step = 0; step <= more; step += STEP) {
-    const least = (i: number) => Math.max(FLOOR * 2, grain[i * 4]! * 3, peak * 0.3) / factor(step, 3)
+    const least = (i: number) => Math.max(FLOOR * 2, grain[i * 4]! * 3, peak * 0.2) / factor(step, 3)
     const maybe = plane(w, h)
     for (let i = 0; i < maybe.d.length; i++) maybe.d[i] = +(off.data[i * 4]! > Math.max(least(i) * 0.65, FLOOR / factor(step, 1.6)))
     const q = parts(maybe, true)
@@ -133,7 +138,7 @@ function differing({ part: { width: w, height: h }, inside, off, r }: Seen, more
 export function marksIn(p: Pixels, area: Mark, more = 50): Mark[] {
   const s = look(p, area)
   const on = differing(s, more)
-  return on ? asMarks(grow(on, softEdge(thickness(on))), s.box[0], s.box[1]).slice(0, MOST) : []
+  return on ? asMarks(parts(grow(on, softEdge(thickness(on))), true).label, s.part.width, s.box[0], s.box[1]).slice(0, MOST) : []
 }
 
 type Colour = [number, number, number]
@@ -306,7 +311,7 @@ export function marksLike(p: Pixels, sample: Mark, more = 50): { marks: Mark[]; 
     return { box, d: d.map((v) => v * 255) }
   })
   // the one that was marked is always among them
-  const own = asMarks(grow(one, edge), s.box[0], s.box[1])[0]!
+  const own = asMarks(Int32Array.from(grow(one, edge).d), s.part.width, s.box[0], s.box[1])[0]!
   if (marks.some(({ box: b }) => b[0] < own.box[2] && b[2] > own.box[0] && b[1] < own.box[3] && b[3] > own.box[1])) return { marks, all: close.length }
   return { marks: [own, ...marks.slice(0, MOST - 1)], all: close.length + 1 }
 }

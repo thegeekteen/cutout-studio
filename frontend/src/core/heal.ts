@@ -11,6 +11,7 @@ import { distance2, growSquare } from './shapes'
 
 const SEARCHED = 40_000 // patches: above this, a level only takes over what the smaller one found
 const ROUNDS = 5
+const TRACES = 3 // pixels right next to the hole may still have something of what was there
 
 interface Level {
   w: number
@@ -86,8 +87,8 @@ function smooth(l: Level) {
 }
 
 /** Where a patch may be copied from: all of it is known. */
-function sources({ w, h, hole, skip }: Level, r: number): Uint8Array | null {
-  const no = growSquare({ w, h, d: hole.map((v, i) => v | skip[i]!) }, r).d
+function sources({ w, h, hole, skip }: Level, r: number, off = 0): Uint8Array | null {
+  const no = growSquare({ w, h, d: hole.map((v, i) => v | skip[i]!) }, r + off).d
   let any = false
   for (let y = 0, i = 0; y < h; y++)
     for (let x = 0; x < w; x++, i++) {
@@ -277,7 +278,7 @@ export function heal(p: Pixels, hole: Plane): Pixels {
     let before: { level: Level; found: Found } | null = null
     for (let n = levels.length - 1; n >= 0; n--) {
       const level = levels[n]!
-      before = { level, found: solve(level, sources(level, r)!, r, random, before, n === 0) }
+      before = { level, found: solve(level, sources(level, r, n ? 0 : TRACES) ?? sources(level, r)!, r, random, before, n === 0) }
     }
   } else smooth(first)
 

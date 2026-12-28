@@ -70,8 +70,21 @@ The other tab of a project, with its own list. For each photo, or for several ti
 
 - **Quality:** as it came, or 2 or 4 times larger and sharper. Best for small, blurry pictures and drawings. The model guesses fine detail, so check faces and small text. The result has at most 50 megapixels, and photos over 25 megapixels stay as they are.
 - **Background:** keep it, remove it, or put a colour there. Hair keeps a softer edge than on a sticker, but thin hair on a busy background stays difficult. Fix the cutout with the same brush.
+- **Touch up:** see below.
 
 Open a photo and drag the yellow line to compare before and after; pinch, or hold Ctrl and scroll, to look closer. "Make a sticker of this" puts a copy in the other tab. See-through photos download as PNG, others as JPG. Large photos take longest, especially without a graphics card.
+
+## Touch up
+
+A tab of every sticker and photo, for small flaws in the picture itself: a date stamp, light text, grey dots, dust, a scratch, a small object. What you choose is filled in from what is around it.
+
+- **Find marks:** paint roughly over text or dots. Only the marks turn yellow, not the picture between them.
+- **Find more like this:** paint over one dot. Others in the whole picture with about the same colour and size turn yellow. Take one that stands free, not one that touches an edge.
+- **Fill all:** everything under the brush is filled when you let go.
+
+With the first two, nothing changes until you press **Fill in**. Click a yellow mark to leave it out, or use the slider to find less or more. Finding goes by contrast and size, so on a busy background it misses some marks and suggests some real details: look before you fill. Large objects, or ones in front of a face, will look made up.
+
+**Done**, or leaving the tab, makes the result again from the changed picture; settings and cutout brush stay. "Put the original back" undoes all touch-ups, also much later.
 
 ## Where things are kept
 
@@ -84,7 +97,7 @@ The storage belongs to the address: `localhost:8701` and another port or website
 
 ## For developers
 
-- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
+- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `heal.ts`: fills small spots; `spots.ts`: finds them. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
 - `frontend/src/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
 - `frontend/src/` is Vue 3 and TypeScript. `view.ts` is moving and zooming, for the brush and for before and after; how fast is at its top. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
 - `tools/models/export.py` turns the published weights into what WebGPU can run; `birefnet.py` is the model it needs for that. `Dockerfile` calls it, so this is the only Python left, and only for building.
