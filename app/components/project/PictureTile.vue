@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { done, pixels, remove, rename, retry, sizeText, steps, warnings } = useStudio()
+const { remove, rename, retry } = usePictures()
+const { sizeText } = useUnits()
 
 const props = defineProps<{ picture: Picture; selected: boolean }>()
 defineEmits<{ open: []; select: [MouseEvent] }>()
@@ -12,10 +13,10 @@ const hint = computed(() => p.value.missing.length && !p.value.strokes_count)
 <template>
   <li class="tile" :class="{ selected }">
     <button v-if="p.status === 'ready'" type="button" class="face mat" :aria-label="`Open ${p.name}`" @click="$emit('open')">
-      <Pic :src="p.kind === 'photo' ? look(p, 600) : image(p, 'preview')" alt="" lazy />
+      <BasePic :src="p.kind === 'photo' ? look(p, 600) : image(p, 'preview')" alt="" lazy />
     </button>
     <div v-else class="face mat waiting" :class="p.status">
-      <Pic :src="image(p, 'thumb')" alt="" />
+      <BasePic :src="image(p, 'thumb')" alt="" />
       <div class="state">
         <template v-if="p.status === 'failed'">
           <strong>Did not work</strong>
@@ -32,12 +33,12 @@ const hint = computed(() => p.value.missing.length && !p.value.strokes_count)
       <DoneIcon />
     </button>
     <div class="about">
-      <NameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name" />
+      <BaseNameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name" />
       <button type="button" class="btn quiet x" :aria-label="`${p.fresh && p.status !== 'failed' ? 'Cancel' : 'Remove'} ${p.name}`" @click="remove([p])"><CloseIcon /></button>
     </div>
     <template v-if="p.kind === 'photo'">
       <p class="size">{{ pixels(p.output) }}</p>
-      <p class="size">{{ done(p) }}</p>
+      <p class="size">{{ doneTo(p) }}</p>
     </template>
     <p v-else class="size">{{ p.status === 'ready' ? sizeText(p) : '\u00a0' }}</p>
     <p v-for="w in warnings(p)" :key="w" class="tag warn">{{ w }}</p>

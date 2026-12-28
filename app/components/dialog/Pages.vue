@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { answerPages, picking } = useStudio()
+const { answerPages, picking } = useDialogs()
 
 const SHARPNESS = { 150: 'Normal', 300: 'High', 600: 'Very high' }
 const BACKGROUND = { transparent: 'Transparent', white: 'White' } as const

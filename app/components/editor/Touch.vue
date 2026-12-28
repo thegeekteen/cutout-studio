@@ -3,7 +3,9 @@ import type { Component } from 'vue'
 import { boxOf, groups, holeOf, markOf, moved, roomFor } from '~/utils/core/heal'
 import { MOST, STEP, around } from '~/utils/core/spots'
 
-const { ask, attempt, note, question, touch, unsaved } = useStudio()
+const { ask, question } = useDialogs()
+const { attempt, note, unsaved } = useStudio()
+const { touch } = usePictures()
 
 /** Fills small spots in the picture as it came. It finds them, the user decides. */
 const props = defineProps<{ picture: Picture }>()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { get, making, openBackup, opening, state } = useStudio()
+const { get, making, state } = useStudio()
+const { openBackup, opening } = useProjects()
 
 const zip = ref<HTMLInputElement>()
 const room = ref<Awaited<ReturnType<typeof api.room>>>()

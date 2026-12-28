@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { PAPER, unit } = useStudio()
+const { unit } = useUnits()
 
 const props = defineProps<{ settings: Settings[]; ids: string[] }>()
 const emit = defineEmits<{ change: [Partial<Settings>, string[]] }>()
@@ -39,7 +39,7 @@ function fit() {
 <template>
   <div class="settings">
     <fieldset>
-      <legend>Size <MixedMark v-if="mine.size_in === undefined" /></legend>
+      <legend>Size <BaseMixed v-if="mine.size_in === undefined" /></legend>
       <div class="seg">
         <button type="button" :aria-pressed="fits" @click="fit">Fit the page</button>
         <button type="button" :aria-pressed="exactly" @click="exact">Exact size</button>
@@ -52,11 +52,11 @@ function fit() {
             @input="typeSize(($event.target as HTMLInputElement).value)"
           />
         </label>
-        <UnitSwitch />
+        <BaseUnitSwitch />
       </div>
       <p v-if="wrongSize" class="hint bad">Between {{ (1 * factor).toFixed(1) }} and {{ (23 * factor).toFixed(1) }} {{ unit }}.</p>
       <div class="row">
-        <span class="grow">Paper <MixedMark v-if="mine.paper === undefined" /></span>
+        <span class="grow">Paper <BaseMixed v-if="mine.paper === undefined" /></span>
         <div class="seg small">
           <button v-for="(label, id) in PAPER" :key="id" type="button" :aria-pressed="mine.paper === id" @click="set({ paper: id })">{{ label }}</button>
         </div>
@@ -70,7 +70,7 @@ function fit() {
           type="checkbox" :checked="mine.outline === true" :indeterminate="mine.outline === undefined"
           @change="set({ outline: ($event.target as HTMLInputElement).checked })"
         />
-        <span>Add an outline <MixedMark v-if="mine.outline === undefined" /></span>
+        <span>Add an outline <BaseMixed v-if="mine.outline === undefined" /></span>
       </label>
       <template v-if="mine.outline !== false">
         <label class="slider">
@@ -87,9 +87,9 @@ function fit() {
             @input="set({ smooth: +($event.target as HTMLInputElement).value }, 120)"
           />
         </label>
-        <ColourPick :color="mine.color" @pick="(color, wait) => set({ color }, wait)" />
+        <BaseColourPick :color="mine.color" @pick="(color, wait) => set({ color }, wait)" />
         <div class="row">
-          <span class="grow">Enclosed gaps <MixedMark v-if="mine.fill_holes === undefined" /></span>
+          <span class="grow">Enclosed gaps <BaseMixed v-if="mine.fill_holes === undefined" /></span>
           <div class="seg small">
             <button type="button" :aria-pressed="mine.fill_holes === true" @click="set({ fill_holes: true })">Fill</button>
             <button type="button" :aria-pressed="mine.fill_holes === false" @click="set({ fill_holes: false })">Cut out</button>

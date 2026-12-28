@@ -2,7 +2,9 @@
 import type { PhotoSettings } from '~/types' // by name: the browser has another one
 import { plain } from '~/utils/core/light'
 
-const { change, get, growth, makeSticker, pixels, question, remove, rename, retry, steps, useForAll } = useStudio()
+const { change, makeSticker, remove, rename, retry, useForAll } = usePictures()
+const { get } = useStudio()
+const { question } = useDialogs()
 
 const props = defineProps<{ picture: Photo; many: boolean }>()
 const emit = defineEmits<{ close: []; step: [number]; sticker: [] }>()
@@ -69,7 +71,7 @@ async function away() {
   <section ref="dialog" class="detail" role="dialog" aria-modal="true" :aria-label="p.name" tabindex="-1">
     <header>
       <button type="button" class="btn" aria-label="All photos" @click="$emit('close')"><BackIcon /><span class="long">All photos</span></button>
-      <h2><NameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name of the photo" /></h2>
+      <h2><BaseNameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name of the photo" /></h2>
       <span class="grow" />
       <template v-if="many">
         <button type="button" class="btn quiet" aria-label="Previous photo" @click="$emit('step', -1)"><PreviousIcon /></button>
@@ -92,13 +94,13 @@ async function away() {
       </button>
     </div>
 
-    <CropEditor v-if="tab === 'crop'" ref="cropper" :picture="p" @done="go('look')" />
-    <LightEditor v-else-if="tab === 'light'" ref="lighter" :picture="p" @change="apply" @done="go('look')" />
-    <MarkEditor v-else-if="tab === 'mark'" ref="marker" :picture="p" @done="go('look')" />
-    <TouchEditor v-else-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
-    <BrushEditor v-else-if="tab === 'fix'" :picture="p" />
+    <EditorCrop v-if="tab === 'crop'" ref="cropper" :picture="p" @done="go('look')" />
+    <EditorLight v-else-if="tab === 'light'" ref="lighter" :picture="p" @change="apply" @done="go('look')" />
+    <EditorMark v-else-if="tab === 'mark'" ref="marker" :picture="p" @done="go('look')" />
+    <EditorTouch v-else-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
+    <EditorCutout v-else-if="tab === 'fix'" :picture="p" />
     <template v-else>
-      <CompareStage :before="image(p, 'before')" :after="after" :frame="p.frame" :input="p.input" :size="p.output" :edge="p.edge" :same="same" :working="working" :progress="p.progress" />
+      <EditorCompare :before="image(p, 'before')" :after="after" :frame="p.frame" :input="p.input" :size="p.output" :edge="p.edge" :same="same" :working="working" :progress="p.progress" />
       <div class="side">
         <div class="result">
           <strong>{{ pixels(p.output) }}</strong>
@@ -108,7 +110,7 @@ async function away() {
           </p>
           <p v-if="p.status === 'failed'" class="hint bad">That did not work: {{ p.error }} <button type="button" class="link" @click="retry(p.id)">Try again</button></p>
         </div>
-        <PhotoPanel ref="panel" :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" :back="p.back" @change="apply" />
+        <PanelPhoto ref="panel" :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" :back="p.back" @change="apply" />
         <button v-if="canFix" type="button" class="btn" @click="tab = 'fix'"><CutoutIcon />Put back or erase parts</button>
         <div class="foot">
           <button type="button" class="btn" :disabled="making" @click="sticker"><StickerIcon />Make a sticker of this</button>

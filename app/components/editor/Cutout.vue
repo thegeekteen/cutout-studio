@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
 
-const { attempt, edit, note, nothingMissing, notMissing, put, unsaved } = useStudio()
+const { attempt, edit, note, put, unsaved } = useStudio()
+const { nothingMissing, notMissing } = usePictures()
 
 const props = defineProps<{ picture: Picture }>()
 const W = props.picture.editor_width!, H = props.picture.editor_height!

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { PhotoSettings } from '~/types' // by name: the browser has another one
 
-const { setBack, state } = useStudio()
+const { setBack } = usePictures()
+const { state } = useStudio()
 
 const props = defineProps<{ settings: PhotoSettings[]; ids: string[]; growth?: number; back?: boolean; fresh?: boolean }>() // back: each has a picture to put behind it; fresh: for photos that are still to come
 const emit = defineEmits<{ change: [Partial<PhotoSettings>, string[]] }>()
@@ -40,7 +41,7 @@ function picked(e: Event) {
 <template>
   <div class="settings">
     <fieldset>
-      <legend>Quality <MixedMark v-if="mine.quality === undefined" /></legend>
+      <legend>Quality <BaseMixed v-if="mine.quality === undefined" /></legend>
       <div class="seg">
         <button v-for="(label, q) in QUALITY" :key="q" type="button" :aria-pressed="mine.quality === +q" @click="set({ quality: +q as 1 | 2 | 4 })">{{ label }}</button>
       </div>
@@ -53,11 +54,11 @@ function picked(e: Event) {
       <p v-else class="hint">As it came. 2× or 4× makes it sharper and larger.</p>
     </fieldset>
     <fieldset>
-      <legend>Background <MixedMark v-if="mine.background === undefined" /></legend>
+      <legend>Background <BaseMixed v-if="mine.background === undefined" /></legend>
       <div class="seg" :class="{ shapes: !fresh }">
         <button v-for="(label, b) in BACKGROUND" :key="b" type="button" :aria-pressed="mine.background === b" @click="pick(b)">{{ label }}</button>
       </div>
-      <ColourPick v-if="mine.background === 'color'" :color="mine.color" @pick="(color, wait) => set({ color }, wait)" />
+      <BaseColourPick v-if="mine.background === 'color'" :color="mine.color" @pick="(color, wait) => set({ color }, wait)" />
       <label v-if="mine.background === 'blur'" class="slider">
         <span>How much</span><output>{{ mine.blur ?? 'Mixed' }}</output>
         <input :value="mine.blur ?? 40" type="range" min="1" max="100" @input="set({ blur: +($event.target as HTMLInputElement).value }, 250)" />
@@ -71,7 +72,7 @@ function picked(e: Event) {
         <span>Border</span><output>{{ mine.border === undefined ? 'Mixed' : mine.border ? `${mine.border} %` : 'None' }}</output>
         <input :value="mine.border ?? 0" type="range" min="0" max="20" step="0.5" @input="set({ border: +($event.target as HTMLInputElement).value }, 250)" />
       </label>
-      <ColourPick v-if="mine.border !== 0" :color="mine.border_color" @pick="(border_color, wait) => set({ border_color }, wait)" />
+      <BaseColourPick v-if="mine.border !== 0" :color="mine.border_color" @pick="(border_color, wait) => set({ border_color }, wait)" />
       <label class="slider">
         <span>Round corners</span><output>{{ mine.round === undefined ? 'Mixed' : mine.round || 'None' }}</output>
         <input :value="mine.round ?? 0" type="range" min="0" max="100" @input="set({ round: +($event.target as HTMLInputElement).value }, 250)" />
@@ -87,7 +88,7 @@ function picked(e: Event) {
       <p v-else-if="mine.format === 'jpg'" class="hint">See-through parts become white.</p>
       <div class="row">
         <label class="grow">
-          <span>Longest side <MixedMark v-if="mine.size_px === undefined" /></span>
+          <span>Longest side <BaseMixed v-if="mine.size_px === undefined" /></span>
           <span class="row"><input v-model="long" type="text" inputmode="numeric" placeholder="Full" :aria-invalid="wrong" @input="limit" /> px</span>
         </label>
       </div>

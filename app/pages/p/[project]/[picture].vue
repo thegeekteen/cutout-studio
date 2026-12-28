@@ -17,6 +17,6 @@ function step(by: number) {
 </script>
 
 <template>
-  <PhotoDetail v-if="open?.kind === 'photo'" :key="open.id" :picture="open" :many="openable.length > 1" @close="home('photo')" @step="step" @sticker="home('sticker')" />
-  <PictureDetail v-else-if="open" :key="open.id" :picture="open" :many="openable.length > 1" @close="home('sticker')" @step="step" @split="home('sticker')" />
+  <EditorPhoto v-if="open?.kind === 'photo'" :key="open.id" :picture="open" :many="openable.length > 1" @close="home('photo')" @step="step" @sticker="home('sticker')" />
+  <EditorSticker v-else-if="open" :key="open.id" :picture="open" :many="openable.length > 1" @close="home('sticker')" @step="step" @split="home('sticker')" />
 </template>

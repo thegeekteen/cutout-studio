@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { choose, doAgain, state } = useStudio()
+const { choose, state } = useStudio()
+const { doAgain } = usePictures()
 
 const props = defineProps<{ selected: Picture[]; open: boolean }>()
 const open = props.open // only from the start; after that it is up to the user

@@ -5,7 +5,8 @@ import { css, fonts } from '~/utils/core/fonts'
 import { WHOLE } from '~/utils/core/frame'
 import type { Pixels } from '~/utils/core/pixels'
 
-const { attempt, note, setExtras, unsaved } = useStudio()
+const { attempt, note, unsaved } = useStudio()
+const { setExtras } = usePictures()
 
 /** Text and drawings on a photo. Every one of them can be changed later. Saved as you go. */
 const props = defineProps<{ picture: Photo }>()
@@ -426,7 +427,7 @@ const about: Record<Tool, string> = {
         <button v-for="[s, name] in STYLES" :key="s" type="button" :aria-pressed="words.style === s" @click="patch({ style: s }); style = s">{{ name }}</button>
       </div>
     </template>
-    <ColourPick v-if="coloured" :color="shownColour" @pick="paintIt" />
+    <BaseColourPick v-if="coloured" :color="shownColour" @pick="paintIt" />
     <label v-if="sized" class="slider">
       <span>{{ sized }}</span><output>{{ thick }}</output>
       <input :value="thick" type="range" :min="words ? 10 : 2" :max="words ? 400 : 80" @input="thicken(+($event.target as HTMLInputElement).value)" />

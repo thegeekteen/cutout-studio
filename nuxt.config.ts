@@ -11,7 +11,6 @@ export default defineNuxtConfig({
   ssr: false, // a page of plain files: the browser does everything
   router: { options: { hashMode: true } }, // works on every host, and later without one
   css: ['@fontsource-variable/figtree', '~/assets/css/style.css'],
-  components: [{ path: '~/components', pathPrefix: false }],
   app: {
     buildAssetsDir: '/assets/', // nginx.conf and public/_headers know this folder
     head: {

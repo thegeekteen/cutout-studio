@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { isWhole, lay, shrunk, sizeOf, TILT, towards, turned, WHOLE, widest } from '~/utils/core/frame'
 
-const { pixels, setFrame, unsaved } = useStudio()
+const { setFrame } = usePictures()
+const { unsaved } = useStudio()
 
 /** What is kept of a photo: drag the frame, turn, flip, make straight. Saved as you go. */
 const props = defineProps<{ picture: Photo }>()
@@ -181,7 +182,7 @@ onBeforeUnmount(() => {
 <template>
   <div ref="stage" class="stage mat cropping" @pointermove="drag" @pointerup="drop" @pointercancel="drop">
     <template v-if="room.w">
-      <div class="under" :style="{ left: px(corner[0]), top: px(corner[1]) }"><Pic :src="src" alt="The whole photo" draggable="false" :style="lay(frame, input, z)" /></div>
+      <div class="under" :style="{ left: px(corner[0]), top: px(corner[1]) }"><BasePic :src="src" alt="The whole photo" draggable="false" :style="lay(frame, input, z)" /></div>
       <div
         class="cropbox" role="group" tabindex="0" aria-label="What is kept. Arrow keys move it, with Shift they change its size." :style="place"
         @pointerdown.prevent="grab($event, [0, 0])" @keydown="arrows"

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-const { copying, duplicate, get, making, removeProject, state, svgToo } = useStudio()
+const { copying, duplicate, removeProject } = useProjects()
+const { get, making, state } = useStudio()
+const { svgToo } = useSheets()
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ gone: [] }>()

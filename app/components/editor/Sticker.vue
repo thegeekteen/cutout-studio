@@ -1,5 +1,8 @@
 <script setup lang="ts">
-const { change, get, question, remove, rename, retry, sizeText, steps, unit, useForAll, warnings } = useStudio()
+const { change, remove, rename, retry, useForAll } = usePictures()
+const { get } = useStudio()
+const { question } = useDialogs()
+const { sizeText, unit } = useUnits()
 
 const props = defineProps<{ picture: Sticker; many: boolean }>()
 const emit = defineEmits<{ close: []; step: [number]; split: [] }>()
@@ -47,7 +50,7 @@ async function away() {
   <section ref="dialog" class="detail" role="dialog" aria-modal="true" :aria-label="p.name" tabindex="-1">
     <header>
       <button type="button" class="btn" aria-label="All stickers" @click="$emit('close')"><BackIcon /><span class="long">All stickers</span></button>
-      <h2><NameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name of the sticker" /></h2>
+      <h2><BaseNameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name of the sticker" /></h2>
       <span class="grow" />
       <template v-if="many">
         <button type="button" class="btn quiet" aria-label="Previous picture" @click="$emit('step', -1)"><PreviousIcon /></button>
@@ -66,7 +69,7 @@ async function away() {
     </div>
 
     <div v-show="tab === 'sticker'" ref="stage" class="stage mat ruled" :style="{ '--square': `${square}px` }">
-      <Pic
+      <BasePic
         :src="shown.src" :alt="`Finished sticker of ${p.name}`"
         :style="{ width: `${shown.w * perInch}px`, height: `${shown.h * perInch}px` }"
       />
@@ -88,7 +91,7 @@ async function away() {
           Part may be missing. <button type="button" class="link" @click="tab = 'fix'">Have a look</button>
         </p>
       </div>
-      <SettingsPanel :settings="[p.settings]" :ids="[p.id]" @change="(s, ids) => change(ids[0]!, s)" />
+      <PanelSticker :settings="[p.settings]" :ids="[p.id]" @change="(s, ids) => change(ids[0]!, s)" />
       <div class="foot">
         <button v-if="many" type="button" class="btn" @click="useForAll(p)"><AllIcon />Use these for all stickers</button>
         <button type="button" class="btn" :disabled="!ready" @click="get((w) => api.cutLine(p.id, w))"><CutLineIcon />Download the cut line (SVG)</button>
@@ -96,8 +99,8 @@ async function away() {
       </div>
     </div>
 
-    <TouchEditor v-if="tab === 'touch'" :picture="p" @done="tab = 'sticker'" />
-    <BrushEditor v-if="tab === 'fix'" :picture="p" />
-    <SplitEditor v-if="tab === 'split'" :picture="p" @done="$emit('split')" @fix="tab = 'fix'" />
+    <EditorTouch v-if="tab === 'touch'" :picture="p" @done="tab = 'sticker'" />
+    <EditorCutout v-if="tab === 'fix'" :picture="p" />
+    <EditorSplit v-if="tab === 'split'" :picture="p" @done="$emit('split')" @fix="tab = 'fix'" />
   </section>
 </template>

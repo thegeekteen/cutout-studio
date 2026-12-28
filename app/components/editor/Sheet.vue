@@ -1,5 +1,8 @@
 <script setup lang="ts">
-const { PAPER, attempt, get, length, question, ready, removeSheet, seenSheet, svgToo, unit, unsaved } = useStudio()
+const { attempt, get, unsaved } = useStudio()
+const { length, unit } = useUnits()
+const { question } = useDialogs()
+const { ready, removeSheet, seenSheet, svgToo } = useSheets()
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -322,7 +325,7 @@ onBeforeUnmount(() => {
   <section class="detail sheet" role="dialog" aria-modal="true" aria-label="Sticker sheet">
     <header>
       <button type="button" class="btn" aria-label="All stickers" @click="$emit('close')"><BackIcon /><span class="long">All stickers</span></button>
-      <NameField v-if="doc" class="title" :name="doc.name" :save="rename" aria-label="Name of the sheet" />
+      <BaseNameField v-if="doc" class="title" :name="doc.name" :save="rename" aria-label="Name of the sheet" />
       <span class="hint long" role="status">
         <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="changed(0)">Save again</button></template>
         <template v-else>{{ saving ? 'Saving…' : 'Saved' }}</template>
@@ -342,7 +345,7 @@ onBeforeUnmount(() => {
         :style="{ width: `${area[0] * ppi}px`, height: `${area[1] * ppi}px` }"
       >
         <template v-if="doc.corners"><i v-for="n in 4" :key="n" class="corner" :class="`c${n}`" :style="{ width: `${0.7 * ppi}px` }" /></template>
-        <Pic
+        <BasePic
           v-for="i in here" :key="i.id" class="sticker" :class="{ lifted: dragging === i.id }" :src="src(i)" :style="place(i)"
           :alt="pictures.get(i.picture)?.name" draggable="false" @load="loaded(i, $event)"
         />
@@ -375,7 +378,7 @@ onBeforeUnmount(() => {
         <strong>{{ pictures.get(picked.picture)?.name }}</strong>
         <div class="row">
           <label class="grow">Longest side <input type="text" inputmode="decimal" :value="inUnit(picked.size_in)" @change="typedSize(($event.target as HTMLInputElement).value)" @keydown.enter="($event.target as HTMLElement).blur()" /></label>
-          <UnitSwitch />
+          <BaseUnitSwitch />
         </div>
         <div class="buttons">
           <button type="button" class="btn" @click="turn"><TurnRightIcon />Turn 90°</button>
@@ -405,7 +408,7 @@ onBeforeUnmount(() => {
           <label class="switch"><input type="checkbox" :checked="doc.corners" @change="option({ corners: ($event.target as HTMLInputElement).checked })" /><span>Keep corners free for the sensor marks</span></label>
           <div class="row">
             <label class="grow">All stickers <input type="text" inputmode="decimal" :value="inUnit(all)" @change="typedAll(($event.target as HTMLInputElement).value)" /></label>
-            <UnitSwitch v-if="!picked" /><span v-else>{{ unit }}</span>
+            <BaseUnitSwitch v-if="!picked" /><span v-else>{{ unit }}</span>
             <button type="button" class="btn" :disabled="busy || !doc.items.length" @click="arrange('size')">Apply</button>
           </div>
           <div class="buttons">
@@ -418,7 +421,7 @@ onBeforeUnmount(() => {
           <legend>Add stickers</legend>
           <ul class="copies">
             <li v-for="p in ready" :key="p.id">
-              <Pic :src="image(p, 'preview')" alt="" lazy />
+              <BasePic :src="image(p, 'preview')" alt="" lazy />
               <span class="grow">{{ p.name }}</span>
               <span class="hint">{{ count(p) || '' }}</span>
               <button type="button" class="btn" :disabled="busy" :aria-label="`Add ${p.name}`" @click="more([p.id])"><AddIcon /></button>

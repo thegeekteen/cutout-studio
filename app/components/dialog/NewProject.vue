@@ -1,5 +1,7 @@
 <script setup lang="ts">
-const { addFiles, naming, newProject } = useStudio()
+const { addFiles } = usePictures()
+const { naming } = useDialogs()
+const { newProject } = useProjects()
 
 const { toProject } = useWhere()
 const box = useTemplateRef('box')

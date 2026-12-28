@@ -56,8 +56,8 @@ function up(e: PointerEvent) {
     @wheel.prevent="wheel"
   >
     <template v-if="room.w">
-      <Pic v-if="after" :src="after" alt="After" :style="box" />
-      <div v-if="!after || !same" class="old mat" :style="{ ...box, clipPath: after ? clip : undefined }"><div :style="{ inset: `${edge * view.z}px` }"><Pic :src="before" alt="Before" :style="old" /></div></div>
+      <BasePic v-if="after" :src="after" alt="After" :style="box" />
+      <div v-if="!after || !same" class="old mat" :style="{ ...box, clipPath: after ? clip : undefined }"><div :style="{ inset: `${edge * view.z}px` }"><BasePic :src="before" alt="Before" :style="old" /></div></div>
       <template v-if="after && !same">
         <div
           class="grip" role="slider" tabindex="0" aria-label="Line between before and after" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(cut * 100)"

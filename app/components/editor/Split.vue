@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { attempt, split } = useStudio()
+const { attempt } = useStudio()
+const { split } = usePictures()
 
 const props = defineProps<{ picture: Sticker }>()
 const emit = defineEmits<{ done: []; fix: [] }>()

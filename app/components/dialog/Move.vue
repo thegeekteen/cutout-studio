@@ -1,5 +1,8 @@
 <script setup lang="ts">
-const { contents, moveTo, moving, newProject, sheetsWith, state } = useStudio()
+const { sheetsWith } = usePictures()
+const { moving } = useDialogs()
+const { moveTo, newProject } = useProjects()
+const { state } = useStudio()
 
 const box = useTemplateRef('box')
 const name = ref('')
@@ -31,7 +34,7 @@ async function go(to?: string) {
       <ul v-if="others.length" class="places">
         <li v-for="q in others" :key="q.id">
           <button type="button" :disabled="busy" @click="go(q.id)">
-            <Pic v-if="q.faces[0]" :src="image(q.faces[0], 'thumb')" alt="" /><i v-else />
+            <BasePic v-if="q.faces[0]" :src="image(q.faces[0], 'thumb')" alt="" /><i v-else />
             <span><strong>{{ q.name }}</strong><small>{{ contents(q) || 'Empty' }}</small></span>
           </button>
         </li>

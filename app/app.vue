@@ -5,7 +5,7 @@ const secure = isSecureContext
 
 <template>
   <Studio v-if="here === 'working'" />
-  <Elsewhere v-else-if="here === 'elsewhere'" @take="take" />
+  <AppElsewhere v-else-if="here === 'elsewhere'" @take="take" />
   <main v-else-if="here === 'missing'" class="empty">
     <p class="drop">
       <strong>This browser cannot run Cutout Studio</strong>

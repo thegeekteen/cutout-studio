@@ -94,7 +94,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
     </div>
   </div>
   <div class="side">
-    <LightPanel ref="panel" :settings="[picture.settings]" :ids="[picture.id]" :sample="sample" @live="live" @change="(c, ids) => emit('change', c, ids)" />
+    <PanelLight ref="panel" :settings="[picture.settings]" :ids="[picture.id]" :sample="sample" @live="live" @change="(c, ids) => emit('change', c, ids)" />
     <div class="foot"><button type="button" class="btn main" @click="$emit('done')"><DoneIcon />Done</button></div>
   </div>
 </template>

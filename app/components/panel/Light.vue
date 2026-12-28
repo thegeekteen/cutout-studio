@@ -3,7 +3,7 @@ import type { PhotoSettings } from '~/types' // by name: the browser has another
 import { NO_LIGHT, tone } from '~/utils/core/light'
 import type { Pixels } from '~/utils/core/pixels'
 
-const { autoLight } = useStudio()
+const { autoLight } = usePictures()
 
 /** Light and colour of one or several photos. With a `sample`, each look is shown on it. */
 const props = defineProps<{ settings: PhotoSettings[]; ids: string[]; sample?: Pixels }>()
@@ -45,7 +45,7 @@ watch(() => props.sample, async (p) => {
   <div class="settings light">
     <button type="button" class="btn" :disabled="busy" @click="byItself"><AutoIcon />{{ busy ? 'Looking…' : 'Improve automatically' }}</button>
     <fieldset>
-      <legend>Look <MixedMark v-if="mine.look === undefined" /></legend>
+      <legend>Look <BaseMixed v-if="mine.look === undefined" /></legend>
       <div class="looks" :class="{ bare: !sample }">
         <button v-for="(name, look) in NAMES" :key="look" type="button" :aria-pressed="mine.look === look" @click="set({ look })">
           <canvas v-if="sample" ref="chips" aria-hidden="true" /><span>{{ name }}</span>

@@ -8,5 +8,5 @@ const open = computed(() => state.sheets.find((s) => s.id === sheetId.value))
 </script>
 
 <template>
-  <SheetEditor v-if="open" :id="open.id" :key="open.id" @close="home('sticker')" />
+  <EditorSheet v-if="open" :id="open.id" :key="open.id" @close="home('sticker')" />
 </template>

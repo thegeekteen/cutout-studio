@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { unit } = useStudio()
+const { unit } = useUnits()
 </script>
 
 <template>

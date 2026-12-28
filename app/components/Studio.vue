@@ -1,5 +1,7 @@
 <script setup lang="ts">
-const { addFiles, dismiss, made, making, moving, naming, picking, question, state, unsaved } = useStudio()
+const { addFiles } = usePictures()
+const { dismiss, made, making, state, unsaved } = useStudio()
+const { moving, naming, picking, question } = useDialogs()
 
 const { projectId, view } = useWhere()
 const over = ref(false)
@@ -24,10 +26,10 @@ onBeforeUnmount(() => { removeEventListener('paste', pasted); removeEventListene
   <div class="app" @dragstart.prevent @dragover.prevent="over = true" @dragleave.self="over = false" @drop.prevent="came($event.dataTransfer?.files)">
     <NuxtPage />
 
-    <ProjectDialog />
-    <MoveDialog />
-    <PagesDialog />
-    <AskDialog />
+    <DialogNewProject />
+    <DialogMove />
+    <DialogPages />
+    <DialogAsk />
     <div v-if="over" class="dropping" @dragleave="over = false">{{ projectId ? `Drop to add to ${VIEWS[view]}` : 'Drop to start a new project' }}</div>
     <div v-if="making.length" class="making">
       <span role="status">Preparing your file…</span>

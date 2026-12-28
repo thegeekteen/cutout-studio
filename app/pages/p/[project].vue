@@ -1,5 +1,9 @@
 <script setup lang="ts">
-const { addFiles, beforehand, changeNew, changeSome, chosen, enter, get, making, moving, naming, newSheet, picking, question, remove, renameProject, state, svgToo, waiting } = useStudio()
+const { addFiles, changeNew, changeSome, remove } = usePictures()
+const { beforehand, chosen, enter, get, making, state, waiting } = useStudio()
+const { moving, naming, picking, question } = useDialogs()
+const { newSheet, svgToo } = useSheets()
+const { renameProject } = useProjects()
 
 definePageMeta({ key: (route) => `p/${String((route.params as { project: string }).project)}` }) // made anew for each project, and stays below its pictures
 
@@ -74,7 +78,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
 <template>
   <header class="inside">
     <button type="button" class="btn back" aria-label="Projects" @click="toProjects"><BackIcon /><span class="long">Projects</span></button>
-    <h1><NameField v-if="project" :name="project.name" :save="(name) => renameProject(project!.id, name)" aria-label="Project name" /></h1>
+    <h1><BaseNameField v-if="project" :name="project.name" :save="(name) => renameProject(project!.id, name)" aria-label="Project name" /></h1>
     <nav class="seg views" aria-label="What to make">
       <button v-for="(label, kind) in VIEWS" :key="kind" type="button" :aria-pressed="view === kind" @click="home(kind)"><component :is="VIEW_ICONS[kind]" />{{ label }}<b v-if="of(kind).length">{{ of(kind).length }}</b></button>
     </nav>
@@ -95,12 +99,12 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
       <section v-if="state.sheets.length && view === 'sticker'" aria-label="Sticker sheets">
         <h2>Sticker sheets</h2>
         <ul class="grid">
-          <SheetTile v-for="s in state.sheets" :key="s.id" :sheet="s" @open="show(`sheet/${s.id}`)" />
+          <ProjectSheetTile v-for="s in state.sheets" :key="s.id" :sheet="s" @open="show(`sheet/${s.id}`)" />
         </ul>
         <h2>Stickers</h2>
       </section>
       <ul v-if="pictures.length" class="grid">
-        <PictureTile v-for="p in pictures" :key="p.id" :picture="p" :selected="chosen.has(p.id)" @open="show(p.id)" @select="(e) => select(p.id, e)" />
+        <ProjectPictureTile v-for="p in pictures" :key="p.id" :picture="p" :selected="chosen.has(p.id)" @open="show(p.id)" @select="(e) => select(p.id, e)" />
       </ul>
       <button v-else type="button" class="drop mat" @click="picker?.click()">
         <DropIcon />
@@ -112,17 +116,17 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
     <aside>
       <details v-if="selected.length" class="chosen" :open="wide">
         <summary :title="selected.length > 1 ? undefined : selected[0]!.name">
-          <span class="pile"><Pic v-for="p in selected.slice(0, 3)" :key="p.id" :src="image(p, 'thumb')" alt="" /></span>
+          <span class="pile"><BasePic v-for="p in selected.slice(0, 3)" :key="p.id" :src="image(p, 'thumb')" alt="" /></span>
           <span class="cut">{{ selected.length > 1 ? `${selected.length} ${view === 'photo' ? 'photos' : 'stickers'}` : selected[0]!.name }}</span>
         </summary>
         <template v-if="view === 'photo'">
-          <PhotoPanel :settings="(selected as Photo[]).map((p) => p.settings)" :back="(selected as Photo[]).every((p) => p.back)" :ids="ids" @change="(s, ids) => changeSome(here, 'photo', ids, s)" />
+          <PanelPhoto :settings="(selected as Photo[]).map((p) => p.settings)" :back="(selected as Photo[]).every((p) => p.back)" :ids="ids" @change="(s, ids) => changeSome(here, 'photo', ids, s)" />
           <details class="more">
             <summary>Light and colour</summary>
-            <LightPanel :settings="(selected as Photo[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'photo', ids, s)" />
+            <PanelLight :settings="(selected as Photo[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'photo', ids, s)" />
           </details>
         </template>
-        <SettingsPanel v-else :settings="(selected as Sticker[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'sticker', ids, s)" />
+        <PanelSticker v-else :settings="(selected as Sticker[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'sticker', ids, s)" />
       </details>
       <details v-else-if="state.defaults" :key="view" class="chosen" :open="wide">
         <summary><SettingsIcon />{{ view === 'photo' ? 'New photos' : 'New stickers' }}</summary>
@@ -130,11 +134,11 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
           <p class="hint">{{ pictures.length ? `For the ones you add next. To change ${view === 'photo' ? 'photos' : 'stickers'} that are here already, tick them.` : `Choose how your ${view === 'photo' ? 'photos' : 'stickers'} start. You can still change each one later.` }}</p>
           <button v-if="pictures.length" type="button" class="btn" @click="everything">Select all</button>
         </div>
-        <PhotoPanel v-if="view === 'photo'" fresh :settings="[{ ...state.defaults.photo, ...beforehand }]" :ids="[]" @change="(s) => changeNew(here, 'photo', s)" />
-        <SettingsPanel v-else :settings="[state.defaults.sticker]" :ids="[]" @change="(s) => changeNew(here, 'sticker', s)" />
+        <PanelPhoto v-if="view === 'photo'" fresh :settings="[{ ...state.defaults.photo, ...beforehand }]" :ids="[]" @change="(s) => changeNew(here, 'photo', s)" />
+        <PanelSticker v-else :settings="[state.defaults.sticker]" :ids="[]" @change="(s) => changeNew(here, 'sticker', s)" />
       </details>
       <label v-if="view === 'sticker'" class="switch"><input v-model="svgToo" type="checkbox" /><span>Add cut lines (SVG) to downloads</span></label>
-      <ModelsPanel :selected="selected" :open="wide && !pictures.length" />
+      <AppSpeed :selected="selected" :open="wide && !pictures.length" />
     </aside>
   </main>
 
