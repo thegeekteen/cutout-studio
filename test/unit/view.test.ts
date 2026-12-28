@@ -29,6 +29,15 @@ test('the picture cannot leave the stage', () => {
   expect(v.y).toBeCloseTo(24)
 })
 
+test('the whole picture stands above the zoom bar, and zooming in does not make it jump', () => {
+  const stage = { ...room, foot: 46 }
+  const at = (z: number) => held({ x: 0, y: 0, z }, stage, size, SLACK).y
+  const whole = fitting(stage, size)
+  expect(at(whole)).toBeCloseTo(24)
+  expect(at(whole) + size[1] * whole).toBeCloseTo(600 - 24 - 46)
+  for (let z = whole; z < 0.6; z += 0.0005) expect(Math.abs(at(z + 0.0005) - at(z))).toBeLessThan(1)
+})
+
 test('going to a part shows all of it', () => {
   const boxes: Box[] = [[0, 0, 60, 60], [1150, 1440, 1200, 1500], [0, 700, 1200, 800], [500, 0, 560, 1500], [0, 0, 1200, 1500], [0, 0, 700, 300], [600, 1200, 1200, 1500]]
   for (const stage of [room, { w: 375, h: 380 }])

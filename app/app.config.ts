@@ -8,7 +8,7 @@ export default defineAppConfig({
       variants: {
         size: {
           sm: { base: 'min-h-8 px-2.5 py-1 text-[13px] gap-1.5', leadingIcon: 'size-4' },
-          md: { base: 'min-h-[38px] px-3.5 py-1.5 text-[15px]/5 gap-[7px]', leadingIcon: 'size-[18px]' },
+          md: { base: 'min-h-[38px] max-md:min-h-11 px-3.5 py-1.5 text-[15px]/5 gap-[7px]', leadingIcon: 'size-[18px]' },
           lg: { base: 'min-h-11 px-4 py-2 text-[15px]/5 gap-2', leadingIcon: 'size-5' },
         },
         square: { true: 'aspect-square px-0' },

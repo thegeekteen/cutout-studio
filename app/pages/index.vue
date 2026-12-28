@@ -19,7 +19,7 @@ const make = () => (naming.value = { files: [] })
       <h1 class="text-[21px] font-bold tracking-tight">Projects</h1>
       <span v-if="progress" class="text-soft tabular-nums" role="status">{{ progress }}</span>
       <span class="flex-1" />
-      <UButton v-if="state.projects?.length" :icon="AddIcon" label="New project" color="primary" variant="solid" class="max-md:min-h-11" @click="make" />
+      <UButton v-if="state.projects?.length" :icon="AddIcon" label="New project" color="primary" variant="solid" @click="make" />
     </header>
     <ProjectBanner />
     <main class="grid gap-8 px-5.5 pt-1 pb-8 max-md:px-3.5">

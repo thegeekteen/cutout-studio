@@ -9,7 +9,7 @@ const { autoLight } = usePictures()
 const props = defineProps<{ settings: PhotoSettings[]; ids: string[]; sample?: Pixels }>()
 const emit = defineEmits<{ change: [Partial<PhotoSettings>, string[]]; live: [Light] }>()
 const { mine, set, flush } = usePanel<PhotoSettings>(props, (s, ids) => emit('change', s, ids))
-defineExpose({ flush })
+defineExpose({ flush, set })
 
 const NAMES: Record<LookName, string> = { none: 'None', vivid: 'Vivid', sunny: 'Sunny', cool: 'Cool', faded: 'Faded', mono: 'Black & white', old: 'Old', drama: 'Drama' }
 const MAIN = { light: 'Brightness', contrast: 'Contrast', vivid: 'Colour', warm: 'Warmth' } as const
@@ -48,8 +48,8 @@ watch(() => props.sample, async (p) => {
       <div class="grid grid-cols-4 gap-1.5">
         <button
           v-for="(name, look) in NAMES" :key="look" type="button" :aria-pressed="mine.look === look"
-          class="grid min-w-0 content-center justify-items-center gap-1 rounded-[10px] border-2 p-1 text-[12.5px]/4 transition-colors"
-          :class="[mine.look === look ? 'border-accent bg-accent/10' : sample ? 'border-transparent hover:bg-raised' : 'border-line hover:bg-raised', { 'min-h-10': !sample }]" @click="set({ look })"
+          class="grid min-w-0 justify-items-center gap-1 rounded-[10px] border-2 p-1 text-[12.5px]/4 transition-colors"
+          :class="[mine.look === look ? 'border-accent bg-accent/10' : sample ? 'border-transparent hover:bg-raised' : 'border-line hover:bg-raised', sample ? 'content-start' : 'min-h-10 content-center']" @click="set({ look })"
         >
           <canvas v-if="sample" ref="chips" class="h-[52px] w-full rounded-md object-cover" aria-hidden="true" /><span>{{ name }}</span>
         </button>

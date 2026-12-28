@@ -8,21 +8,22 @@ const NOTCH = 30 // a mouse wheel turns in steps of about 100, a pinch in steps 
 const EDGE = 24 // room around the whole picture
 
 export interface View { x: number; y: number; z: number } // where the picture's corner is on the stage, and its scale
-export interface Room { w: number; h: number }
+export interface Room { w: number; h: number; foot?: number } // `foot`: how much the zoom bar covers at the bottom
 export type StageSize = readonly [number, number]
 export interface Point { x: number; y: number }
 
-export const fitting = (room: Room, [w, h]: StageSize) => Math.max(Math.min((room.w - 2 * EDGE) / w, (room.h - 2 * EDGE) / h), 0.001)
+export const fitting = (room: Room, [w, h]: StageSize) => Math.max(Math.min((room.w - 2 * EDGE) / w, (room.h - 2 * EDGE - (room.foot ?? 0)) / h), 0.001)
 
 /** The picture never leaves the stage. `slack`: how far its edge may come in, as a part of the stage. */
 export function held(v: View, room: Room, [w, h]: StageSize, slack: number): View {
-  const along = (at: number, long: number, space: number) => {
+  const along = (at: number, long: number, space: number, foot = 0) => {
     const over = long - space
-    if (over <= 0) return -over / 2
+    // the whole picture stands above the bar; zoomed in it goes behind it, bit by bit, so that it does not jump
+    if (over <= 0) return (-over - Math.min(Math.max(-over - 2 * EDGE, 0), foot)) / 2
     const most = Math.min(slack * space, over / 2) // from nothing, so that it does not jump
     return Math.min(most, Math.max(at, -over - most))
   }
-  return { x: along(v.x, w * v.z, room.w), y: along(v.y, h * v.z, room.h), z: v.z }
+  return { x: along(v.x, w * v.z, room.w), y: along(v.y, h * v.z, room.h, room.foot), z: v.z }
 }
 
 /** Another scale, with the same spot of the picture under (cx, cy). */

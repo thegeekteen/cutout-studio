@@ -2,7 +2,7 @@ import type { Ref } from 'vue'
 
 /** Moving and zooming the picture on a stage. */
 export function useView(stage: Readonly<Ref<HTMLElement | null>>, size: () => StageSize, { most, slack }: { most: (fit: number) => number; slack: number }) {
-  const room = reactive<Room>({ w: 0, h: 0 })
+  const room = reactive<Room>({ w: 0, h: 0, foot: 46 })
   const view = reactive<View>({ x: 0, y: 0, z: 1 })
   const fitZ = computed(() => fitting(room, size()))
   const near = computed(() => view.z > fitZ.value * 1.01)

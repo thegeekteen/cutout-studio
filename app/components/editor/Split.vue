@@ -20,6 +20,11 @@ const source = shallowRef<HTMLImageElement>()
 
 const on = computed(() => groups.value.filter((g) => g.on))
 const joined = computed(() => groups.value.some((g) => g.parts.length > 1))
+const result = computed((): [string, string] => {
+  const n = groups.value.length
+  if (n > 1) return [`${on.value.length} of ${n} parts`, 'Click a part to tick it or leave it out. Each ticked one becomes a sticker of its own.']
+  return n ? ['One part', 'Only one part was found. Draw around what you want on its own.'] : ['No parts', 'Nothing is left of the cutout.']
+})
 const COLOURS = ['#ffd447', '#5cc8ff', '#ff8f7a', '#8ee07a', '#d59bff', '#ffb04d']
 const colour = (n: number) => COLOURS[n % COLOURS.length]!
 
@@ -212,52 +217,47 @@ onMounted(async () => {
   source.value = await attempt(() => loadPicture(image(props.picture, 'source')))
 })
 onBeforeUnmount(() => { round++; cancelAnimationFrame(frame) })
+const LINK = 'font-semibold underline'
 </script>
 
 <template>
   <div
-    ref="stage" class="stage mat splitting" :class="{ area: drawing, held, near }"
+    ref="stage" class="stage" :class="{ pick: !drawing, area: drawing, held }"
     @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel.prevent="scroll" @contextmenu.prevent
   >
     <canvas ref="screen" />
-    <span v-if="!source || !found" class="loading">Looking for parts…</span>
+    <span v-if="!source || !found" class="relative text-white/80">Looking for parts…</span>
     <button
-      v-for="b in source ? badges : []" :key="b.g.parts.join()" type="button" class="badge" role="checkbox" :aria-checked="b.g.on" :aria-label="`Part ${b.n + 1}`"
+      v-for="b in source ? badges : []" :key="b.g.parts.join()" type="button" role="checkbox" :aria-checked="b.g.on" :aria-label="`Part ${b.n + 1}`"
+      class="absolute grid h-[34px] min-w-[34px] -translate-1/2 place-items-center rounded-full border-2 px-1.5 font-bold tabular-nums max-md:h-[26px] max-md:min-w-[26px] max-md:px-1 max-md:text-[13px]"
+      :class="[b.g.on ? 'border-on-mark bg-(--c) text-on-mark' : 'border-white/60 bg-mat text-white/75', { 'pointer-events-none': drawing }]"
       :style="b.style" @pointerdown.stop @click="b.g.on = !b.g.on"
     >{{ b.n + 1 }}</button>
-    <div class="zoom" @pointerdown.stop>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
-      <output>{{ Math.round(view.z * 100) }}%</output>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
-      <button type="button" @click="fit">Fit</button>
-    </div>
+    <!-- on phones it would lie on the numbers; two fingers zoom there -->
+    <BaseZoomBar :class="{ 'max-md:hidden': !near }" :percent="view.z * 100" @zoom="zoom" @fit="fit" />
   </div>
 
-  <div class="side">
-    <div v-if="found" class="result" role="status">
-      <template v-if="groups.length > 1">
-        <strong>{{ on.length }} of {{ groups.length }} parts</strong>
-        <span class="hint">Click a part to tick it or leave it out. Each ticked one becomes a sticker of its own.</span>
-      </template>
-      <template v-else>
-        <strong>{{ groups.length ? 'One part' : 'No parts' }}</strong>
-        <span class="hint">{{ groups.length ? 'Only one part was found. Draw around what you want on its own.' : 'Nothing is left of the cutout.' }}</span>
-      </template>
+  <EditorSide>
+    <BaseTitle v-if="found" big role="status" :title="result[0]" :hint="result[1]" />
+    <div class="grid gap-2">
+      <UButton
+        :icon="SplitIcon" :label="busy ? 'Splitting…' : on.length === 1 ? 'Make 1 sticker' : `Split into ${on.length} stickers`" color="primary" variant="solid" size="lg"
+        :disabled="!on.length || looking || busy" @click="go"
+      />
+      <p class="text-[13px] text-soft">This picture stays as it is. The new ones are made once more from the start, each on its own, for a finer edge.</p>
     </div>
-    <button type="button" class="btn main" :disabled="!on.length || looking || busy" @click="go">
-      <SplitIcon />{{ busy ? 'Splitting…' : on.length === 1 ? 'Make 1 sticker' : `Split into ${on.length} stickers` }}
-    </button>
-    <p class="hint">This picture stays as it is. The new ones are made once more from the start, each on its own, for a finer edge.</p>
 
-    <div class="foot">
-      <button type="button" class="btn" :aria-pressed="drawing" :disabled="!groups.length || looking || busy" @click="drawing = !drawing"><CloseIcon v-if="drawing" /><AroundIcon v-else />{{ drawing ? 'Stop drawing' : 'Draw around one' }}</button>
-      <p v-if="missed" class="hint bad" role="alert">Nothing was cut out there. Try again, or <button type="button" class="link" @click="$emit('fix')">bring it back first</button>.</p>
-      <p v-else class="hint">{{ drawing ? 'Draw a line around it now. What is inside becomes a part of its own.' : 'For things that touch each other.' }}</p>
-      <button v-if="lines.length" type="button" class="btn quiet" :disabled="looking || busy" @click="noLines">Remove the {{ lines.length === 1 ? 'line' : 'lines' }}</button>
-      <button type="button" class="btn" :disabled="on.length < 2 || looking || busy" @click="join"><JoinIcon />Join ticked parts</button>
-      <p class="hint">For one sticker of several parts.</p>
-      <button v-if="joined" type="button" class="btn quiet" :disabled="looking || busy" @click="apart"><ApartIcon />Take joined parts apart</button>
+    <div class="grid gap-2">
+      <UButton :icon="drawing ? CloseIcon : AroundIcon" :label="drawing ? 'Stop drawing' : 'Draw around one'" :aria-pressed="drawing" :disabled="!groups.length || looking || busy" @click="drawing = !drawing" />
+      <p v-if="missed" class="text-[13px] text-warn" role="alert">Nothing was cut out there. Try again, or <button type="button" :class="LINK" @click="$emit('fix')">bring it back first</button>.</p>
+      <p v-else class="text-[13px] text-soft">{{ drawing ? 'Draw a line around it now. What is inside becomes a part of its own.' : 'For things that touch each other.' }}</p>
+      <UButton v-if="lines.length" :label="`Remove the ${lines.length === 1 ? 'line' : 'lines'}`" variant="ghost" :disabled="looking || busy" @click="noLines" />
     </div>
-    <p class="hint">Is something not there at all? <button type="button" class="link" @click="$emit('fix')">Bring it back first</button></p>
-  </div>
+    <div class="grid gap-2">
+      <UButton :icon="JoinIcon" label="Join ticked parts" :disabled="on.length < 2 || looking || busy" @click="join" />
+      <p class="text-[13px] text-soft">For one sticker of several parts.</p>
+      <UButton v-if="joined" :icon="ApartIcon" label="Take joined parts apart" variant="ghost" :disabled="looking || busy" @click="apart" />
+    </div>
+    <EditorFoot><p class="text-[13px] text-soft">Is something not there at all? <button type="button" :class="LINK" @click="$emit('fix')">Bring it back first</button></p></EditorFoot>
+  </EditorSide>
 </template>

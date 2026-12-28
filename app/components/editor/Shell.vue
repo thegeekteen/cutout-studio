@@ -46,7 +46,7 @@ const undoable = computed(() => !!desk.value?.undo)
         <button
           v-for="t in tabs" :key="t.id" type="button" :aria-pressed="t.id === tab" :disabled="t.disabled" :title="t.dot ?? t.title"
           class="relative grid min-h-[62px] shrink-0 content-center justify-items-center gap-1.5 rounded-[11px] text-[12.5px]/4 font-semibold transition-colors disabled:opacity-45 max-md:min-h-14 max-md:min-w-0 max-md:flex-1 max-md:gap-1 max-md:text-[11.5px]/4"
-          :class="t.id === tab ? 'bg-on text-ink' : 'text-soft enabled:hover:bg-raised enabled:hover:text-ink'" @click="$emit('go', t.id)"
+          :class="t.id === tab ? 'bg-on text-ink light:bg-raised light:text-accent' : 'text-soft enabled:hover:bg-raised enabled:hover:text-ink'" @click="$emit('go', t.id)"
         >
           <component :is="t.icon" class="size-[23px]" />{{ t.label }}
           <i v-if="t.dot" class="absolute top-2 right-5 size-2 rounded-full bg-accent max-md:right-[22%]" />

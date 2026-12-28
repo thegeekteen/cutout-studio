@@ -3,9 +3,10 @@
 const props = withDefaults(defineProps<{
   label: string; modelValue?: number; min?: number; max?: number; step?: number; text?: string
   start?: number // where the thumb stands while they differ
+  ends?: [string, string] // what less and more mean, instead of the name and the value
   middle?: boolean // counts from the middle, such as brightness
   reset?: number; disabled?: boolean
-}>(), { modelValue: undefined, min: 0, max: 100, step: 1, text: undefined, start: undefined, reset: undefined })
+}>(), { modelValue: undefined, min: 0, max: 100, step: 1, text: undefined, start: undefined, ends: undefined, reset: undefined })
 const emit = defineEmits<{ 'update:modelValue': [number]; done: [number] }>()
 
 const THUMB = 18
@@ -22,7 +23,8 @@ const id = useId()
 
 <template>
   <div class="grid gap-1.5">
-    <div class="flex justify-between gap-3">
+    <div v-if="ends" class="flex justify-between gap-3"><span :id="id" class="sr-only">{{ label }}</span><span v-for="e in ends" :key="e">{{ e }}</span></div>
+    <div v-else class="flex justify-between gap-3">
       <span :id="id">{{ label }}</span>
       <output class="text-soft tabular-nums">{{ modelValue === undefined ? 'Mixed' : (text ?? modelValue) }}</output>
     </div>

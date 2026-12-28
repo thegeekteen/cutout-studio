@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
-
 const { attempt, edit, note, put, unsaved } = useStudio()
 const { nothingMissing, notMissing } = usePictures()
 
+/** Puts parts back that the model left out, or takes more away. Saved as you go. */
 const props = defineProps<{ picture: Picture }>()
 const W = props.picture.editor_width!, H = props.picture.editor_height!
 
-type Tool = 'smart' | 'restore' | 'erase' | 'area'
-const tool = ref<Tool>(props.picture.plain_background ? 'smart' : 'restore')
+type Brush = 'smart' | 'restore' | 'erase' | 'area'
+const tool = ref<Brush>(props.picture.plain_background ? 'smart' : 'restore')
 const size = ref(28) // on the screen, so zooming in makes the brush finer
 const ghost = ref(true)
 const strokes = ref<Stroke[]>([])
@@ -291,9 +290,9 @@ async function send() {
   }
 }
 
+useDesk({ undo, redo, canUndo: computed(() => !!strokes.value.length), canRedo: computed(() => !!undone.value.length), saving, save })
+
 function keys(e: KeyboardEvent) {
-  const on = e.target as HTMLElement
-  if (on.matches('input[type=text]')) return
   const k = e.key.toLowerCase()
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo)() }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo() }
@@ -301,7 +300,7 @@ function keys(e: KeyboardEvent) {
   else if (k === '[') size.value = Math.max(6, Math.round(size.value * 0.8))
   else if (k === ']') size.value = Math.min(160, Math.round(size.value * 1.25))
   // over the picture, space moves it, even when a button was used last
-  else if (k === ' ' && (pointer.value || !on.matches('button, input'))) { e.preventDefault(); space.value = true }
+  else if (k === ' ' && (pointer.value || !onButton(e))) { e.preventDefault(); space.value = true }
   else if (k === 'h') moving.value = !moving.value
   else if (live) return
   else if (k === '+' || k === '=') zoom(1.5)
@@ -314,10 +313,9 @@ function release(e: KeyboardEvent) {
   space.value = false
 }
 const leave = () => { space.value = false } // the key may come up in another window
+useKeys(keys, release)
 
 onMounted(async () => {
-  addEventListener('keydown', keys)
-  addEventListener('keyup', release)
   addEventListener('blur', leave)
   await attempt(async () => {
     const p = props.picture
@@ -332,93 +330,74 @@ onMounted(async () => {
   if (!painter) note('The editor could not open. Try again.')
 })
 onBeforeUnmount(() => {
-  removeEventListener('keydown', keys)
-  removeEventListener('keyup', release)
   removeEventListener('blur', leave)
   cancelAnimationFrame(frame)
   const { id } = props.picture
   send().finally(() => unsaved.delete(id))
 })
 
-const tools: { id: Tool; icon: Component; name: string; about: string }[] = [
+const tools: Tool<Brush>[] = [
   { id: 'smart', icon: SmartIcon, name: 'Bring back, smart', about: 'Paint roughly over a missing part. Only what differs from the background comes back.' },
   { id: 'restore', icon: BrushIcon, name: 'Bring back all', about: 'Everything under the brush comes back, background too. Good for white parts on white.' },
   { id: 'erase', icon: EraseIcon, name: 'Erase', about: 'Paint over what should go.' },
   { id: 'area', icon: AroundIcon, name: 'Erase an area', about: 'Draw a line around it. Everything inside goes, with a clean edge.' },
 ]
+const HINT = 'text-[13px] text-soft'
 </script>
 
 <template>
   <div
-    ref="stage" class="stage mat paint" :class="{ area: tool === 'area', hand, held: panning }"
+    ref="stage" class="stage paint" :class="{ area: tool === 'area', hand, held: panning }"
     @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up" @pointerleave="pointer = null"
     @wheel.prevent="scroll" @contextmenu.prevent
   >
     <canvas ref="screen" />
-    <span v-if="!layers" class="loading">Opening…</span>
+    <span v-if="!layers" class="relative text-white/70">Opening…</span>
     <canvas
-      v-if="near && layers" ref="map" class="map" aria-hidden="true" :style="{ width: mapSize.width, height: mapSize.height }"
+      v-if="near && layers" ref="map" class="map absolute left-3.5 box-content cursor-pointer touch-none rounded-md border border-line bg-mat max-md:left-2.5" :class="room.w < 600 ? 'top-2.5' : 'bottom-4'"
+      aria-hidden="true" :style="{ width: mapSize.width, height: mapSize.height }"
       @pointerdown.stop.prevent="goTo" @pointermove.stop="goTo" @pointerenter="pointer = null"
     />
-    <div class="zoom" @pointerdown.stop @pointermove.stop @pointerenter="pointer = null">
-      <button type="button" class="mover" :aria-pressed="moving" aria-label="Move the picture" title="Move the picture (H, or hold space)" @click="moving = !moving">
-        <HandIcon />
-      </button>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
-      <output>{{ Math.round(view.z * 100) }}%</output>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
-      <button type="button" @click="fit">Fit</button>
-    </div>
+    <BaseZoomBar v-model:hand="moving" :percent="view.z * 100" @zoom="zoom" @fit="fit" @pointerenter="pointer = null" />
   </div>
 
-  <div class="side">
-    <p v-if="picture.kind === 'photo' && picture.frame" class="hint">This shows the whole photo. Your crop stays.</p>
-    <div v-if="asked" class="found">
+  <EditorSide>
+    <p v-if="picture.kind === 'photo' && picture.frame" :class="HINT">This shows the whole photo. Your crop stays.</p>
+
+    <BaseNotice v-if="asked">
       <strong role="status">Part {{ step + 1 }} of {{ queue.length }}</strong>
       <template v-if="waits">
-        <p class="hint">What is yellow would come back. Is it part of the picture? It can also be a shadow or a watermark.</p>
-        <div class="row">
-          <button type="button" class="btn main grow" @click="answer(true)">Bring it back</button>
-          <button type="button" class="btn grow" @click="answer(false)">Leave it out</button>
+        <p :class="HINT">What is yellow would come back. Is it part of the picture? It can also be a shadow or a watermark.</p>
+        <div class="grid grid-cols-2 gap-1.5">
+          <UButton label="Bring it back" color="primary" variant="solid" class="px-2" @click="answer(true)" />
+          <UButton label="Leave it out" class="px-2" @click="answer(false)" />
         </div>
       </template>
       <template v-else>
-        <p class="hint">You painted here. Go on when it looks right.</p>
-        <button type="button" class="btn main" @click="next">{{ step + 1 < queue.length ? 'Next' : 'Done' }}</button>
+        <p :class="HINT">You painted here. Go on when it looks right.</p>
+        <UButton :label="step + 1 < queue.length ? 'Next' : 'Done'" color="primary" variant="solid" @click="next" />
       </template>
-      <button type="button" class="btn quiet" @click="step = -1">Stop checking</button>
-    </div>
-    <div v-else-if="open.length" class="found">
+      <UButton label="Stop checking" variant="ghost" @click="step = -1" />
+    </BaseNotice>
+    <BaseNotice v-else-if="open.length">
       <strong>{{ open.length === 1 ? 'One part' : `${open.length} parts` }} may be missing</strong>
-      <p class="hint">They have yellow frames. It can also be a shadow or a watermark.</p>
-      <button type="button" class="btn main" :disabled="!layers" @click="check">{{ open.length === 1 ? 'Check it' : 'Check them one by one' }}</button>
-      <button type="button" class="btn" :disabled="!layers" @click="bringBack(open)">{{ open.length === 1 ? 'Bring it back' : 'Bring all back' }}</button>
-      <button type="button" class="btn" @click="nothingMissing(picture.id)">Nothing is missing</button>
-    </div>
-    <p v-else-if="allDone" class="found" role="status">All parts checked.</p>
+      <p :class="HINT">{{ open.length === 1 ? 'It has a yellow frame.' : 'They have yellow frames.' }} It can also be a shadow or a watermark.</p>
+      <UButton :label="open.length === 1 ? 'Check it' : 'Check them one by one'" color="primary" variant="solid" :disabled="!layers" @click="check" />
+      <div class="grid gap-2.5 max-md:grid-cols-2 max-md:gap-1.5">
+        <UButton :label="open.length === 1 ? 'Bring it back' : 'Bring all back'" class="px-2" :disabled="!layers" @click="bringBack(open)" />
+        <UButton label="Nothing is missing" class="px-2" @click="nothingMissing(picture.id)" />
+      </div>
+    </BaseNotice>
+    <BaseNotice v-else-if="allDone"><p role="status">All parts checked.</p></BaseNotice>
 
-    <div class="tools" role="radiogroup" aria-label="Brush">
-      <button v-for="t in tools" :key="t.id" type="button" role="radio" :aria-checked="tool === t.id" @click="tool = t.id; moving = false">
-        <strong><component :is="t.icon" />{{ t.name }}</strong><span>{{ t.about }}</span>
-      </button>
-    </div>
-    <p v-if="!picture.plain_background && tool === 'smart'" class="hint">The background here is busy, so the smart brush may bring back too much.</p>
+    <BaseToolPicker v-model="tool" label="Brush" :tools="tools" @pick="moving = false" />
+    <p v-if="!picture.plain_background && tool === 'smart'" :class="HINT">The background here is busy, so the smart brush may bring back too much.</p>
+    <BaseAmount v-if="tool !== 'area'" v-model="size" label="Brush size" :min="6" :max="160" />
+    <BaseToggle v-model="ghost" label="Show the original faintly" />
 
-    <label v-if="tool !== 'area'" class="slider">
-      <span>Brush size</span><output>{{ size }}</output>
-      <input v-model.number="size" type="range" min="6" max="160" />
-    </label>
-    <label class="switch"><input v-model="ghost" type="checkbox" /><span>Show the original faintly</span></label>
-
-    <div class="row">
-      <button type="button" class="btn grow" :disabled="!strokes.length" @click="undo"><UndoIcon />Undo</button>
-      <button type="button" class="btn grow" :disabled="!undone.length" @click="redo"><RedoIcon />Redo</button>
-      <button type="button" class="btn grow" :disabled="!strokes.length" @click="reset"><RestoreIcon />Undo all</button>
-    </div>
-    <p class="hint" role="status">
-      <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="save">Save again</button></template>
-      <template v-else>{{ saving ? 'Saving…' : 'All changes are saved.' }}</template>
-    </p>
-    <p class="hint keys">Two fingers to move, pinch to zoom, hold space to drag, [ and ] for the brush size, Ctrl+Z to undo.</p>
-  </div>
+    <EditorFoot>
+      <UButton :icon="RestoreIcon" label="Undo all" variant="ghost" :disabled="!strokes.length" @click="reset" />
+      <p class="max-md:hidden" :class="HINT">Two fingers to move, pinch to zoom, hold space to drag, [ and ] for the brush size, Ctrl+Z to undo.</p>
+    </EditorFoot>
+  </EditorSide>
 </template>

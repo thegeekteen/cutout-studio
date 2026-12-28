@@ -1,7 +1,6 @@
 <script setup lang="ts">
-const { attempt, get, unsaved } = useStudio()
+const { attempt, get, state, unsaved } = useStudio()
 const { length, unit } = useUnits()
-const { question } = useDialogs()
 const { ready, removeSheet, seenSheet, svgToo } = useSheets()
 
 const props = defineProps<{ id: string }>()
@@ -24,6 +23,7 @@ const saving = ref<'' | 'waiting' | 'busy' | 'failed'>('')
 const past = ref<string[]>([]), future = ref<string[]>([])
 let timer = 0
 let running: Promise<void> | null = null
+let slid = 0 // when the space between was changed last
 
 watch(saving, (s) => (s ? unsaved.add(props.id) : unsaved.delete(props.id)))
 
@@ -32,6 +32,7 @@ const snapshot = () => JSON.stringify(kept(doc.value!))
 
 /** Call before changing something, so that it can be undone. */
 function remember(was = snapshot()) {
+  slid = 0
   if (past.value.at(-1) === was) return
   past.value = [...past.value.slice(-99), was]
   future.value = []
@@ -68,6 +69,7 @@ function take(r: Sheet) {
 function travel(from: string[], to: string[]) {
   const s = from.pop()
   if (!s || drag) return
+  slid = 0
   to.push(snapshot())
   Object.assign(doc.value!, JSON.parse(s))
   page.value = Math.min(page.value, doc.value!.pages)
@@ -75,6 +77,7 @@ function travel(from: string[], to: string[]) {
 }
 const undo = () => travel(past.value, future.value)
 const redo = () => travel(future.value, past.value)
+useDesk({ undo, redo, canUndo: computed(() => past.value.length > 0), canRedo: computed(() => future.value.length > 0), saving, save: () => changed(0) })
 
 async function ask(job: () => Promise<Sheet>) {
   if (busy.value) return
@@ -95,7 +98,7 @@ async function ask(job: () => Promise<Sheet>) {
 
 const stage = useTemplateRef('stage'), paper = useTemplateRef('paper')
 const room = ref({ w: 600, h: 600 })
-const ppi = computed(() => Math.min((room.value.w * 0.92) / area.value[0], (room.value.h * 0.9) / area.value[1]))
+const ppi = computed(() => Math.min((room.value.w * 0.92) / area.value[0], (room.value.h * 0.97) / area.value[1]))
 const watcher = new ResizeObserver(([e]) => (room.value = { w: e!.contentRect.width, h: e!.contentRect.height }))
 
 const place = (i: SheetItem) => ({
@@ -196,9 +199,10 @@ function edit(job: (i: SheetItem) => void) {
   job(picked.value)
   changed()
 }
-const typedSize = (text: string) => {
-  const v = parseFloat(text.replace(',', '.')) / factor.value
+function typedSize(e: Event) {
+  const field = e.target as HTMLInputElement, v = parseFloat(field.value.replace(',', '.')) / factor.value
   if (v >= 0.75 && v <= 12) edit((i) => resize(i, { ...i }, +v.toFixed(3)))
+  if (picked.value) field.value = inUnit(picked.value.size_in) // what it is now, also after something impossible
 }
 const turn = () => edit((i) => (i.angle = tidy(i.angle + 90)))
 function toPage(n: number) {
@@ -227,9 +231,10 @@ const factor = computed(() => (unit.value === 'in' ? 1 : 2.54))
 const all = ref(3)
 const usual = computed(() => doc.value?.items.at(-1)?.size_in ?? all.value)
 const inUnit = (v: number) => String(+(v * factor.value).toFixed(2))
-function typedAll(text: string) {
-  const v = parseFloat(text.replace(',', '.')) / factor.value
+function typedAll(e: Event) {
+  const field = e.target as HTMLInputElement, v = parseFloat(field.value.replace(',', '.')) / factor.value
   if (v >= 0.75 && v <= 12) all.value = +v.toFixed(3)
+  field.value = inUnit(all.value)
 }
 async function arrange(mode: 'keep' | 'size' | 'fit') {
   pickedId.value = ''
@@ -241,8 +246,17 @@ function option(change: Partial<Kept>) {
   Object.assign(doc.value!, change)
   changed()
 }
+/** While the slider is dragged it is all one step for undo. */
+function space(gap_mm: number) {
+  if (performance.now() - slid > 600) remember()
+  slid = performance.now()
+  doc.value!.gap_mm = gap_mm
+  changed()
+}
+const brief = computed(() => state.sheets.find((s) => s.id === props.id))
 function rename(name: string) {
-  doc.value!.name = name
+  if (!doc.value) return
+  doc.value.name = name
   changed(0)
 }
 const count = (p: Picture) => doc.value!.items.filter((i) => i.picture === p.id).length
@@ -255,7 +269,7 @@ const problems = computed(() => {
   const list: string[] = [], items = doc.value?.items ?? []
   if (items.some((i) => i.touches)) list.push(`Stickers touch and would be cut as one piece${elsewhere((i) => i.touches)}. Move them apart.`)
   if (items.some((i) => i.outside)) list.push(`A sticker is partly off the page${elsewhere((i) => i.outside)}.`)
-  if (items.some((i) => i.corner)) list.push(`A sticker is in a corner that the sensor marks need${elsewhere((i) => i.corner)}.`)
+  if (items.some((i) => i.corner)) list.push(`A sticker is in a corner that the cutting marks need${elsewhere((i) => i.corner)}.`)
   return list
 })
 function dropPage() {
@@ -284,8 +298,7 @@ async function away() {
   }
 }
 
-function keys(e: KeyboardEvent) {
-  if (question.value || (e.target as HTMLElement).matches('input[type=text]')) return
+useKeys((e) => {
   const k = e.key.toLowerCase(), ctrl = e.ctrlKey || e.metaKey
   const step = e.shiftKey ? 0.2 : 0.02
   const nudge = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] }[k]
@@ -294,17 +307,15 @@ function keys(e: KeyboardEvent) {
   else if (ctrl && k === 'd') again()
   else if (k === 'escape') { if (pickedId.value) pickedId.value = ''; else emit('close') }
   else if ((k === 'delete' || k === 'backspace') && picked.value) drop()
-  else if (nudge && picked.value && !(e.target as HTMLElement).matches('input')) edit((i) => { i.x += nudge[0]!; i.y += nudge[1]! })
+  else if (nudge && picked.value && !onSlider(e)) edit((i) => { i.x += nudge[0]!; i.y += nudge[1]! })
   else return
   e.preventDefault()
-}
+})
 const leaving = () => {
   if (document.hidden && saving.value === 'waiting') save()
 }
 
 onMounted(async () => {
-  document.body.classList.add('locked')
-  addEventListener('keydown', keys)
   document.addEventListener('visibilitychange', leaving)
   watcher.observe(stage.value!)
   const s = await attempt(() => api.sheet(props.id))
@@ -313,8 +324,6 @@ onMounted(async () => {
   all.value = s.items[0]?.size_in ?? 3
 })
 onBeforeUnmount(() => {
-  document.body.classList.remove('locked')
-  removeEventListener('keydown', keys)
   document.removeEventListener('visibilitychange', leaving)
   watcher.disconnect()
   save().finally(() => unsaved.delete(props.id))
@@ -322,117 +331,101 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="detail sheet" role="dialog" aria-modal="true" aria-label="Sticker sheet">
-    <header>
-      <button type="button" class="btn" aria-label="All stickers" @click="$emit('close')"><BackIcon /><span class="long">All stickers</span></button>
-      <BaseNameField v-if="doc" class="title" :name="doc.name" :save="rename" aria-label="Name of the sheet" />
-      <span class="hint long" role="status">
-        <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="changed(0)">Save again</button></template>
-        <template v-else>{{ saving ? 'Saving…' : 'Saved' }}</template>
-      </span>
-      <span class="grow" />
-      <button type="button" class="btn" aria-label="Undo" :disabled="!past.length" @click="undo"><UndoIcon /><span class="long">Undo</span></button>
-      <button type="button" class="btn" aria-label="Redo" :disabled="!future.length" @click="redo"><RedoIcon /><span class="long">Redo</span></button>
-      <button v-if="doc?.items.length" type="button" class="btn main" @click="download"><DownloadIcon />Download</button>
-    </header>
-
-    <div
-      ref="stage" class="stage mat"
-      @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"
-    >
-      <div
-        v-if="doc" ref="paper" class="paper" :class="{ busy, moving: dragging, 'over-one': hovering }"
-        :style="{ width: `${area[0] * ppi}px`, height: `${area[1] * ppi}px` }"
-      >
-        <template v-if="doc.corners"><i v-for="n in 4" :key="n" class="corner" :class="`c${n}`" :style="{ width: `${0.7 * ppi}px` }" /></template>
+  <EditorShell :name="doc?.name ?? brief?.name ?? ''" what="sheet" back="Stickers" :ready="!!doc?.items.length" :rename="rename" @close="$emit('close')" @download="download">
+    <!-- the room at the bottom is for the pages -->
+    <div ref="stage" class="stage pt-4 pb-[74px]" :class="{ hand: hovering, held: dragging }" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up">
+      <div v-if="doc" ref="paper" class="relative bg-white/5 outline-[1.5px] outline-white/30 outline-dashed" :class="{ 'opacity-45': busy }" :style="{ width: `${area[0] * ppi}px`, height: `${area[1] * ppi}px` }">
+        <template v-if="doc.corners">
+          <i
+            v-for="at in ['top-0 left-0', 'top-0 right-0', 'bottom-0 left-0', 'right-0 bottom-0']" :key="at" :class="at" :style="{ width: `${0.7 * ppi}px` }"
+            class="pointer-events-none absolute aspect-square bg-[repeating-linear-gradient(45deg,#ffffff24_0_2px,transparent_2px_7px)]"
+          />
+        </template>
         <BasePic
-          v-for="i in here" :key="i.id" class="sticker" :class="{ lifted: dragging === i.id }" :src="src(i)" :style="place(i)"
+          v-for="i in here" :key="i.id" class="pointer-events-none absolute max-w-none" :class="{ 'drop-shadow-[0_6px_8px_#0008]': dragging === i.id }" :src="src(i)" :style="place(i)"
           :alt="pictures.get(i.picture)?.name" draggable="false" @load="loaded(i, $event)"
         />
         <template v-for="i in here" :key="i.id">
-          <div v-if="i.id === pickedId || i.touches || i.outside || i.corner" class="frame" :class="{ bad: i.touches || i.outside || i.corner, picked: i.id === pickedId }" :style="place(i)">
+          <div
+            v-if="i.id === pickedId || i.touches || i.outside || i.corner" class="pointer-events-none absolute rounded-sm border-2" :style="place(i)"
+            :class="[i.touches || i.outside || i.corner ? 'border-bad-mark' : 'border-mark', { 'border-dashed': i.id !== pickedId }]"
+          >
             <template v-if="i.id === pickedId">
-              <i class="handle turn" title="Turn (hold Shift for steps)" @pointerdown.stop.prevent="begin('turn', i, $event)" />
-              <i class="handle size" title="Size" @pointerdown.stop.prevent="begin('size', i, $event)" />
+              <i
+                class="pointer-events-auto absolute -top-7 left-1/2 -m-[9px] size-[18px] cursor-grab touch-none rounded-full border-2 border-on-mark bg-mark before:absolute before:top-4 before:left-1.5 before:h-3.5 before:w-0.5 before:bg-mark after:absolute after:-inset-3"
+                title="Turn (hold Shift for steps)" @pointerdown.stop.prevent="begin('turn', i, $event)"
+              />
+              <i
+                class="pointer-events-auto absolute right-0 bottom-0 -m-[9px] size-[18px] cursor-nwse-resize touch-none rounded-[5px] border-2 border-on-mark bg-mark after:absolute after:-inset-3"
+                title="Size" @pointerdown.stop.prevent="begin('size', i, $event)"
+              />
             </template>
           </div>
         </template>
       </div>
-      <p v-if="busy" class="arranging" role="status">Arranging…</p>
-      <p v-else-if="doc && !here.length" class="arranging">This page is empty.</p>
-      <div v-if="doc" class="pages" @pointerdown.stop>
+      <p v-if="busy || (doc && !here.length)" class="pointer-events-none absolute -translate-y-7 rounded-lg bg-black/75 px-3.5 py-1.5 font-semibold text-white" :role="busy ? 'status' : undefined">{{ busy ? 'Arranging…' : 'This page is empty.' }}</p>
+      <div v-if="doc" class="absolute inset-x-0 bottom-4 z-2 mx-auto flex w-fit cursor-default items-center rounded-xl border border-line bg-panel p-[3px] max-md:bottom-2.5" @pointerdown.stop @pointermove.stop>
         <template v-if="doc.pages > 1">
-          <button type="button" aria-label="Previous page" :disabled="page === 1" @click="page--"><PreviousIcon /></button>
-          <span>Page {{ page }} of {{ doc.pages }}</span>
-          <button type="button" aria-label="Next page" :disabled="page === doc.pages" @click="page++"><NextIcon /></button>
-          <button v-if="!here.length" type="button" @click="dropPage">Remove page</button>
+          <UButton :icon="PreviousIcon" variant="ghost" square aria-label="Previous page" :disabled="page === 1" @click="page--" />
+          <span class="px-1 text-[13px] whitespace-nowrap text-soft tabular-nums" role="status"><span class="max-md:sr-only">Page </span>{{ page }} of {{ doc.pages }}</span>
+          <UButton :icon="NextIcon" variant="ghost" square aria-label="Next page" :disabled="page === doc.pages" @click="page++" />
+          <UButton v-if="!here.length" label="Remove page" variant="ghost" class="px-2.5 max-md:px-1.5" @click="dropPage" />
         </template>
-        <button type="button" @click="addPage"><AddIcon />Add page</button>
+        <UButton :icon="AddIcon" label="Add page" variant="ghost" class="px-2.5 max-md:px-1.5" @click="addPage" />
       </div>
     </div>
 
-    <div v-if="doc" class="side">
-      <p v-for="w in problems" :key="w" class="tag warn wrap">{{ w }}</p>
+    <EditorSide>
+      <template v-if="doc">
+        <div v-if="problems.length" class="grid gap-2"><BaseTag v-for="w in problems" :key="w" kind="warn">{{ w }}</BaseTag></div>
 
-      <div v-if="picked" class="picked-one">
-        <strong>{{ pictures.get(picked.picture)?.name }}</strong>
-        <div class="row">
-          <label class="grow">Longest side <input type="text" inputmode="decimal" :value="inUnit(picked.size_in)" @change="typedSize(($event.target as HTMLInputElement).value)" @keydown.enter="($event.target as HTMLElement).blur()" /></label>
-          <BaseUnitSwitch />
-        </div>
-        <div class="buttons">
-          <button type="button" class="btn" @click="turn"><TurnRightIcon />Turn 90°</button>
-          <button type="button" class="btn" :disabled="busy" @click="again"><CopyIcon />Duplicate</button>
-          <button v-if="doc.pages > 1" type="button" class="btn" @click="toPage((page % doc.pages) + 1)"><NextIcon />To page {{ (page % doc.pages) + 1 }}</button>
-          <button type="button" class="btn" @click="drop"><CloseIcon />Take off</button>
-        </div>
-      </div>
-      <div v-else class="result">
-        <strong v-if="size?.width_in">{{ length(size.width_in) }} × {{ length(size.height_in) }} {{ unit }}</strong>
-        <span class="hint"><template v-if="size?.width_in">Type this size in Design Space. </template>Drag a sticker to move it. Click it to size or turn it.</span>
-      </div>
-
-      <div class="settings">
-        <fieldset>
-          <legend>Arrange for me</legend>
-          <label class="slider">
-            <span>Space between</span><output>{{ doc.gap_mm }} mm</output>
-            <input type="range" min="0" max="15" step="0.5" :value="doc.gap_mm" @change="option({ gap_mm: +($event.target as HTMLInputElement).value })" />
-          </label>
-          <div class="row">
-            <span class="grow">Paper</span>
-            <div class="seg small">
-              <button v-for="(label, key) in PAPER" :key="key" type="button" :aria-pressed="doc.paper === key" @click="option({ paper: key })">{{ label }}</button>
-            </div>
+        <div v-if="picked" class="grid gap-3 rounded-xl bg-raised p-3.5">
+          <strong class="truncate">{{ pictures.get(picked.picture)?.name }}</strong>
+          <div class="flex items-center gap-2.5">
+            <label class="flex min-w-0 flex-1 items-center gap-2.5"><span class="flex-1">Longest side</span><UInput class="w-16" inputmode="decimal" :model-value="inUnit(picked.size_in)" @change="typedSize" @keydown.enter="($event.target as HTMLElement).blur()" /></label>
+            <BaseUnitSwitch class="bg-ground!" />
           </div>
-          <label class="switch"><input type="checkbox" :checked="doc.corners" @change="option({ corners: ($event.target as HTMLInputElement).checked })" /><span>Keep corners free for the sensor marks</span></label>
-          <div class="row">
-            <label class="grow">All stickers <input type="text" inputmode="decimal" :value="inUnit(all)" @change="typedAll(($event.target as HTMLInputElement).value)" /></label>
+          <div class="grid grid-cols-2 gap-1.5">
+            <UButton :icon="TurnRightIcon" label="Turn 90°" class="px-2" @click="turn" />
+            <UButton :icon="CopyIcon" label="Duplicate" class="px-2" :disabled="busy" @click="again" />
+            <UButton v-if="doc.pages > 1" :icon="NextIcon" :label="`To page ${(page % doc.pages) + 1}`" class="px-2" @click="toPage((page % doc.pages) + 1)" />
+            <UButton :icon="CloseIcon" label="Take off" class="px-2" @click="drop" />
+          </div>
+        </div>
+        <BaseTitle v-else-if="size?.width_in" big :title="`${length(size.width_in)} × ${length(size.height_in)} ${unit}`" hint="Print and cut it at this size. Drag a sticker to move it. Click it to size or turn it." />
+        <p v-else class="text-[13px] text-soft">Drag a sticker to move it. Click it to size or turn it.</p>
+
+        <BaseGroup label="Arrange for me">
+          <BaseAmount label="Space between" :model-value="doc.gap_mm" :max="15" :step="0.5" :text="`${doc.gap_mm} mm`" @update:model-value="space" />
+          <BaseRow label="Paper"><BaseChoice label="Paper" small :options="choices(PAPER)" :model-value="doc.paper" @pick="(paper) => option({ paper })" /></BaseRow>
+          <BaseToggle label="Keep corners free for cutting marks" :model-value="doc.corners" @update:model-value="(corners) => option({ corners })" />
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="flex min-w-[134px] flex-1 items-center gap-2"><span class="flex-1">All stickers</span><UInput class="w-16 shrink-0" inputmode="decimal" :model-value="inUnit(all)" @change="typedAll" @keydown.enter="($event.target as HTMLElement).blur()" /></label>
             <BaseUnitSwitch v-if="!picked" /><span v-else>{{ unit }}</span>
-            <button type="button" class="btn" :disabled="busy || !doc.items.length" @click="arrange('size')">Apply</button>
+            <UButton label="Apply" class="ml-auto px-2.5" :disabled="busy || !doc.items.length" @click="arrange('size')" />
           </div>
-          <div class="buttons">
-            <button type="button" class="btn" :disabled="busy || !doc.items.length" @click="arrange('fit')">Fill one page</button>
-            <button type="button" class="btn" :disabled="busy || !doc.items.length" @click="arrange('keep')">Keep sizes</button>
+          <div class="grid grid-cols-2 gap-1.5">
+            <UButton label="Fill one page" class="px-2" :disabled="busy || !doc.items.length" @click="arrange('fit')" />
+            <UButton label="Keep sizes" class="px-2" :disabled="busy || !doc.items.length" @click="arrange('keep')" />
           </div>
-        </fieldset>
+        </BaseGroup>
 
-        <fieldset>
-          <legend>Add stickers</legend>
-          <ul class="copies">
-            <li v-for="p in ready" :key="p.id">
-              <BasePic :src="image(p, 'preview')" alt="" lazy />
-              <span class="grow">{{ p.name }}</span>
-              <span class="hint">{{ count(p) || '' }}</span>
-              <button type="button" class="btn" :disabled="busy" :aria-label="`Add ${p.name}`" @click="more([p.id])"><AddIcon /></button>
+        <BaseGroup label="Add stickers">
+          <ul class="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+            <li v-for="p in ready" :key="p.id" class="flex items-center gap-2.5">
+              <BasePic :src="image(p, 'preview')" alt="" lazy class="size-[42px] rounded-md bg-mat object-contain p-[3px]" />
+              <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
+              <span class="text-[13px] text-soft tabular-nums">{{ count(p) || '' }}</span>
+              <UButton :icon="AddIcon" square class="max-md:size-11" :disabled="busy" :aria-label="`Add ${p.name}`" @click="more([p.id])" />
             </li>
           </ul>
-        </fieldset>
-      </div>
-      <div class="foot">
-        <label class="switch"><input v-model="svgToo" type="checkbox" /><span>Download the cut line (SVG) too</span></label>
-        <button type="button" class="btn quiet" @click="away"><RemoveIcon />Delete this sheet</button>
-      </div>
-    </div>
-  </section>
+        </BaseGroup>
+
+        <EditorFoot>
+          <BaseToggle v-model="svgToo" label="Download the cut line (SVG) too" />
+          <UButton :icon="RemoveIcon" label="Delete this sheet" variant="ghost" @click="away" />
+        </EditorFoot>
+      </template>
+    </EditorSide>
+  </EditorShell>
 </template>

@@ -36,7 +36,7 @@ const LINK = 'font-semibold underline'
       <span v-else class="text-warn">{{ p.error }} <button type="button" :class="LINK" @click="retry(p.id)">Try again</button></span>
     </BaseTitle>
     <div v-else class="grid gap-2">
-      <BaseTitle big :title="sizeText(p)" hint="Type this size in Design Space." />
+      <BaseTitle big :title="sizeText(p)" hint="Print and cut it at this size." />
       <BaseTag v-for="w in warnings(p)" :key="w" kind="warn">{{ w }}</BaseTag>
       <p v-if="(p.pieces ?? 0) > 1" class="text-[13px] text-soft">A thicker outline can join the pieces. Or erase the loose bits. Are they separate things? <button type="button" :class="LINK" @click="$emit('go', 'split')">Split them</button></p>
       <BaseTag v-if="p.missing.length && !p.strokes_count" kind="maybe">Part may be missing. <button type="button" :class="LINK" @click="$emit('go', 'fix')">Have a look</button></BaseTag>

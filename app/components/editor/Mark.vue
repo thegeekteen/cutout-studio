@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
 import { around, draw as drawExtras, hide, isText, measure, placed } from '~/utils/core/extras'
 import { css, fonts } from '~/utils/core/fonts'
 import { WHOLE } from '~/utils/core/frame'
@@ -10,22 +9,27 @@ const { setExtras } = usePictures()
 
 /** Text and drawings on a photo. Every one of them can be changed later. Saved as you go. */
 const props = defineProps<{ picture: Photo }>()
-defineEmits<{ done: [] }>()
 const { id, input } = props.picture
 const frame = props.picture.frame ?? WHOLE
 
 type Shape = DrawnItem['kind']
-type Tool = 'pick' | Shape
+type Pen = 'pick' | Shape
 type Point = [number, number]
-const TOOLS: [Tool, string, Component][] = [
-  ['pick', 'Select', SelectIcon], ['pen', 'Pen', PenIcon], ['marker', 'Marker', MarkerIcon], ['arrow', 'Arrow', ArrowIcon],
-  ['line', 'Line', LineIcon], ['box', 'Box', BoxIcon], ['oval', 'Oval', OvalIcon], ['hide', 'Hide', HideIcon],
+const TOOLS: Tool<Pen>[] = [
+  { id: 'pick', name: 'Select', icon: SelectIcon, about: 'Click something to move or change it.' },
+  { id: 'pen', name: 'Pen', icon: PenIcon, about: 'Draw with the mouse or a finger.' },
+  { id: 'marker', name: 'Marker', icon: MarkerIcon, about: 'Draws see-through, to mark something.' },
+  { id: 'arrow', name: 'Arrow', icon: ArrowIcon, about: 'Drag from the start to the point.' },
+  { id: 'line', name: 'Line', icon: LineIcon, about: 'Drag from one end to the other.' },
+  { id: 'box', name: 'Box', icon: BoxIcon, about: 'Drag from corner to corner.' },
+  { id: 'oval', name: 'Oval', icon: OvalIcon, about: 'Drag from corner to corner.' },
+  { id: 'hide', name: 'Hide', icon: HideIcon, about: 'Drag over a face, a name or a number. It becomes blocks, also in the download.' },
 ]
-const FONTS: [Font, string][] = [['plain', 'Plain'], ['script', 'Script'], ['poster', 'Poster'], ['serif', 'Serif']]
-const STYLES: [TextItem['style'], string][] = [['plain', 'Plain'], ['outline', 'Outline'], ['box', 'Box']]
+const FONTS = choices<Font>({ plain: 'Plain', script: 'Script', poster: 'Poster', serif: 'Serif' })
+const STYLES = choices<TextItem['style']>({ plain: 'Plain', outline: 'Outline', box: 'Box' })
 const EMOJI = ['❤️', '⭐', '😄', '😎', '🎉', '👑', '✨', '🔥', '🌸', '👍']
 
-const tool = ref<Tool>('pick')
+const tool = ref<Pen>('pick')
 const color = ref('#ff4d5e')
 const width = ref(12) // of 1000 parts of the long side
 const font = ref<Font>('plain')
@@ -193,7 +197,7 @@ function addText(text: string, own: Partial<TextItem> = {}) {
 }
 function write() {
   addText('Your text')
-  void nextTick(() => field.value?.select()) // before the next key
+  void nextTick(() => field.value?.textareaRef?.select()) // before the next key
 }
 function remove() {
   if (!one.value) return
@@ -209,7 +213,7 @@ function again() {
   set([...items.value, isText(e) ? { ...e, at: move(e.at) } : { ...e, points: e.points.map(move) }])
   chosen.value = items.value.length - 1
 }
-function choose(t: Tool) {
+function choose(t: Pen) {
   tool.value = t
   if (t !== 'pick') chosen.value = -1
 }
@@ -331,18 +335,15 @@ function up(e: PointerEvent) {
   if (!fingers.size) moving.value = false
 }
 
-function keys(e: KeyboardEvent) {
-  if ((e.target as HTMLElement).matches('textarea, input:not([type=range],[type=checkbox])')) {
-    if (e.key === 'Escape') { (e.target as HTMLElement).blur(); e.stopPropagation() }
-    return
-  }
+useKeys((e) => {
   const k = e.key.toLowerCase()
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo)() }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo() }
   else if (e.ctrlKey || e.metaKey || e.altKey) return
   else if ((k === 'delete' || k === 'backspace') && one.value) { e.preventDefault(); remove() }
+  // first nothing is selected, only then the photo closes
   else if (k === 'escape' && (one.value || tool.value !== 'pick')) { e.stopPropagation(); chosen.value = -1; tool.value = 'pick' }
-}
+})
 
 // ---------- keeping ----------
 
@@ -370,9 +371,9 @@ function keep(): Promise<void> {
   })().finally(() => (running = null)))
 }
 defineExpose({ keep })
+useDesk({ undo, redo, canUndo: computed(() => past.value.length > 0), canRedo: computed(() => future.value.length > 0), saving, save: keep })
 
 onMounted(async () => {
-  addEventListener('keydown', keys, true)
   await attempt(async () => {
     const [p, old] = await Promise.all([pixelsOf(clean(props.picture, 1800)), api.extras(id), fonts()])
     size.value = [p.width, p.height]
@@ -383,71 +384,54 @@ onMounted(async () => {
   if (!base.value) note('The editor could not open. Try again.')
 })
 onBeforeUnmount(() => {
-  removeEventListener('keydown', keys, true)
   cancelAnimationFrame(frameId)
   void keep().finally(() => unsaved.delete(id))
 })
-const about: Record<Tool, string> = {
-  pick: 'Click something to move or change it.', pen: 'Draw with the mouse or a finger.', marker: 'Draws see-through, to mark something.',
-  arrow: 'Drag from the start to the point.', line: 'Drag from one end to the other.', box: 'Drag from corner to corner.', oval: 'Drag from corner to corner.',
-  hide: 'Drag over a face, a name or a number. It becomes blocks, also in the download.',
-}
 </script>
 
 <template>
   <div
-    ref="stage" class="stage mat marking" :class="{ area: tool !== 'pick', held: moving }" @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up"
+    ref="stage" class="stage" :class="{ area: tool !== 'pick', held: moving }" @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up"
     @wheel.prevent="wheel" @contextmenu.prevent
   >
     <canvas ref="screen" role="img" aria-label="The photo with its text and drawings" />
-    <span v-if="!base" class="loading">Opening…</span>
-    <div class="zoom" @pointerdown.stop>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
-      <button type="button" @click="fit">Fit</button>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
-    </div>
+    <span v-if="!base" class="relative text-white/80">Opening…</span>
+    <BaseZoomBar @zoom="zoom" @fit="fit" />
   </div>
 
-  <div class="side marks">
-    <button type="button" class="btn main" :disabled="!base" @click="write"><AddTextIcon />Add text</button>
-    <div class="emoji" role="group" aria-label="Add an emoji">
-      <button v-for="e in EMOJI" :key="e" type="button" :disabled="!base" :aria-label="`Add ${e}`" @click="addText(e, { size: long * 0.14, style: 'plain', font: 'plain' })">{{ e }}</button>
+  <EditorSide>
+    <UButton :icon="AddTextIcon" label="Add text" color="primary" variant="solid" size="lg" class="shrink-0" :disabled="!base" @click="write" />
+    <div class="grid grid-cols-5 gap-0.5 max-md:grid-cols-10 max-md:gap-0" role="group" aria-label="Add an emoji">
+      <button
+        v-for="e in EMOJI" :key="e" type="button" class="grid min-h-10 place-items-center rounded-lg text-[22px]/none transition-colors enabled:hover:bg-raised disabled:opacity-45 max-md:min-h-11"
+        :disabled="!base" :aria-label="`Add ${e}`" @click="addText(e, { size: long * 0.14, style: 'plain', font: 'plain' })"
+      >{{ e }}</button>
     </div>
-    <div class="pens" role="radiogroup" aria-label="Tool">
-      <button v-for="[t, name, icon] in TOOLS" :key="t" type="button" role="radio" :aria-checked="tool === t" @click="choose(t)"><component :is="icon" />{{ name }}</button>
-    </div>
-    <p v-if="!one" class="hint">{{ about[tool] }}</p>
-
-    <template v-if="words">
-      <textarea ref="field" :value="words.text" rows="2" maxlength="2000" aria-label="Text" spellcheck="false" @input="patch({ text: ($event.target as HTMLTextAreaElement).value }, 'text')" />
-      <div class="seg fonts">
-        <button v-for="[f, name] in FONTS" :key="f" type="button" :aria-pressed="words.font === f" :style="{ font: css(f, 15) }" @click="patch({ font: f }); font = f">{{ name }}</button>
-      </div>
-      <div class="seg">
-        <button v-for="[s, name] in STYLES" :key="s" type="button" :aria-pressed="words.style === s" @click="patch({ style: s }); style = s">{{ name }}</button>
-      </div>
-    </template>
-    <BaseColourPick v-if="coloured" :color="shownColour" @pick="paintIt" />
-    <label v-if="sized" class="slider">
-      <span>{{ sized }}</span><output>{{ thick }}</output>
-      <input :value="thick" type="range" :min="words ? 10 : 2" :max="words ? 400 : 80" @input="thicken(+($event.target as HTMLInputElement).value)" />
-    </label>
-    <div v-if="one" class="row">
-      <button type="button" class="btn grow" @click="again"><CopyIcon />Copy</button>
-      <button type="button" class="btn grow" @click="remove"><RemoveIcon />Delete</button>
+    <div class="grid gap-2.5">
+      <BaseToolPicker label="Tool" :cols="4" :tools="TOOLS" :model-value="tool" @pick="choose" />
+      <p v-if="!one" class="text-[13px] text-soft">{{ TOOLS.find((t) => t.id === tool)!.about }}</p>
     </div>
 
-    <div class="foot">
-      <div class="row">
-        <button type="button" class="btn grow" :disabled="!past.length" @click="undo"><UndoIcon />Undo</button>
-        <button type="button" class="btn grow" :disabled="!future.length" @click="redo"><RedoIcon />Redo</button>
-        <button type="button" class="btn grow" :disabled="!items.length" @click="chosen = -1; set([])"><RemoveIcon />Clear all</button>
+    <!-- on phones there is little room: what is selected comes first -->
+    <div v-if="one || coloured" class="grid gap-5 max-md:gap-4" :class="{ 'max-md:order-first': one }">
+      <div v-if="words" class="grid gap-2.5">
+        <UTextarea
+          ref="field" :model-value="words.text" :rows="2" maxlength="2000" aria-label="Text" spellcheck="false" :ui="{ base: 'min-h-[66px] resize-y' }"
+          @update:model-value="(text) => patch({ text: String(text ?? '') }, 'text')" @keydown.esc="($event.target as HTMLElement).blur()"
+        />
+        <BaseChoice label="Font" :options="FONTS" :model-value="words.font" @pick="(f) => { patch({ font: f }); font = f }">
+          <template #default="{ option }"><span :style="{ font: css(option.value, 15) }">{{ option.label }}</span></template>
+        </BaseChoice>
+        <BaseChoice label="Style" :options="STYLES" :model-value="words.style" @pick="(s) => { patch({ style: s }); style = s }" />
       </div>
-      <button type="button" class="btn main" @click="$emit('done')"><DoneIcon />Done</button>
+      <BaseColourPick v-if="coloured" :color="shownColour" @pick="paintIt" />
+      <BaseAmount v-if="sized" :label="sized" :model-value="thick" :min="words ? 10 : 2" :max="words ? 400 : 80" @update:model-value="thicken" />
+      <div v-if="one" class="grid grid-cols-2 gap-1.5">
+        <UButton :icon="CopyIcon" label="Copy" @click="again" />
+        <UButton :icon="RemoveIcon" label="Delete" @click="remove" />
+      </div>
     </div>
-    <p class="hint" role="status">
-      <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="keep">Save again</button></template>
-      <template v-else>{{ saving ? 'Saving…' : 'All changes are saved.' }}</template>
-    </p>
-  </div>
+
+    <EditorFoot><UButton :icon="RemoveIcon" label="Clear all" variant="ghost" :disabled="!items.length" @click="chosen = -1; set([])" /></EditorFoot>
+  </EditorSide>
 </template>

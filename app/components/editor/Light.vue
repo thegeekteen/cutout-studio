@@ -9,7 +9,7 @@ const { attempt } = useStudio()
 
 /** Light and colour of one photo, shown while you drag. */
 const props = defineProps<{ picture: Photo }>()
-const emit = defineEmits<{ change: [Partial<PhotoSettings>, string[]]; done: [] }>()
+const emit = defineEmits<{ change: [Partial<PhotoSettings>, string[]] }>()
 const panel = useTemplateRef('panel')
 defineExpose({ keep: () => panel.value?.flush() })
 
@@ -21,7 +21,8 @@ const sample = shallowRef<Pixels>()
 let behind: Pixels | null = null
 const copy = (p: Pixels): Pixels => ({ ...p, data: new Uint8ClampedArray(p.data) })
 
-let light: Light = { ...NO_LIGHT }
+const lightOf = (from: Light) => Object.fromEntries((Object.keys(NO_LIGHT) as (keyof Light)[]).map((k) => [k, from[k]])) as unknown as Light
+const light = shallowRef(lightOf(s)) // what the panel says now
 const before = ref(false) // while the button is held
 let frame = 0
 const draw = () => { frame ||= requestAnimationFrame(paint) }
@@ -29,7 +30,7 @@ function paint() {
   frame = 0
   const p = base.value, c = screen.value
   if (!p || !c) return
-  const now = before.value ? NO_LIGHT : light
+  const now = before.value ? NO_LIGHT : light.value
   const out = tone(copy(p), now)
   if (s.background === 'color') onto(out, hex(s.color))
   if (behind) onto(out, s.background === 'blur' ? tone(copy(behind), now) : behind) // the blur is of the photo itself
@@ -37,13 +38,24 @@ function paint() {
   c.getContext('2d')!.putImageData(new ImageData(out.data as Uint8ClampedArray<ArrayBuffer>, p.width, p.height), 0, 0)
 }
 function live(l: Light) {
-  light = l
+  light.value = l
   draw()
 }
 function hold(yes: boolean) {
   before.value = yes
   draw()
 }
+
+// through the panel: it shows them at once, and sends them on
+const steps = useUndo(() => light.value, (was) => panel.value?.set(was))
+useDesk(steps)
+useKeys((e) => {
+  const k = e.key.toLowerCase()
+  if (!(e.ctrlKey || e.metaKey) || (k !== 'z' && k !== 'y')) return
+  e.preventDefault()
+  if (k === 'y' || e.shiftKey) steps.redo()
+  else steps.undo()
+})
 
 function down(e: PointerEvent) {
   if (e.button) return
@@ -78,23 +90,18 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
 </script>
 
 <template>
-  <div ref="stage" class="stage mat lighting" @pointerdown.prevent="down" @pointermove="move" @pointerup="fingers.delete($event.pointerId)" @pointercancel="fingers.delete($event.pointerId)" @wheel.prevent="wheel">
-    <canvas ref="screen" v-show="base && room.w" class="lit" role="img" aria-label="The photo with this light" :style="{ left: `${view.x}px`, top: `${view.y}px`, width: `${size[0] * view.z}px`, height: `${size[1] * view.z}px` }" />
-    <span v-if="!base" class="loading">Opening…</span>
-    <button
-      type="button" class="btn peek" @pointerdown.stop.prevent="hold(true)" @pointerup="hold(false)" @pointerleave="hold(false)" @pointercancel="hold(false)"
+  <div ref="stage" class="stage hand" @pointerdown.prevent="down" @pointermove="move" @pointerup="fingers.delete($event.pointerId)" @pointercancel="fingers.delete($event.pointerId)" @wheel.prevent="wheel">
+    <canvas v-show="base && room.w" ref="screen" role="img" aria-label="The photo with this light" :style="{ left: `${view.x}px`, top: `${view.y}px`, width: `${size[0] * view.z}px`, height: `${size[1] * view.z}px` }" />
+    <span v-if="!base" class="text-white/80">Opening…</span>
+    <!-- on a narrow stage it is at the top: the zoom bar needs the bottom -->
+    <UButton
+      label="Hold to see before" class="absolute bottom-4 left-4 z-2 touch-none max-lg:top-4 max-lg:bottom-auto max-md:top-2.5 max-md:left-2.5" :aria-pressed="before"
+      @pointerdown.stop.prevent="hold(true)" @pointerup="hold(false)" @pointerleave="hold(false)" @pointercancel="hold(false)"
       @keydown.space.prevent="hold(true)" @keyup.space="hold(false)" @blur="hold(false)" @contextmenu.prevent
-    >
-      Hold to see before
-    </button>
-    <div class="zoom" @pointerdown.stop>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
-      <button type="button" @click="fit">Fit</button>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
-    </div>
+    />
+    <BaseZoomBar @zoom="zoom" @fit="fit" />
   </div>
-  <div class="side">
+  <EditorSide>
     <PanelLight ref="panel" :settings="[picture.settings]" :ids="[picture.id]" :sample="sample" @live="live" @change="(c, ids) => emit('change', c, ids)" />
-    <div class="foot"><button type="button" class="btn main" @click="$emit('done')"><DoneIcon />Done</button></div>
-  </div>
+  </EditorSide>
 </template>

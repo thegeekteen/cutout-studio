@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
 import { boxOf, groups, holeOf, markOf, moved, roomFor } from '~/utils/core/heal'
 import { MOST, STEP, around } from '~/utils/core/spots'
 
-const { ask, question } = useDialogs()
+const { ask } = useDialogs()
 const { attempt, note, unsaved } = useStudio()
 const { touch } = usePictures()
 
@@ -12,10 +11,10 @@ const props = defineProps<{ picture: Picture }>()
 const emit = defineEmits<{ done: [] }>()
 const [W, H] = props.picture.input
 
-type Tool = 'find' | 'like' | 'all'
+type Brush = 'find' | 'like' | 'all'
 type Point = [number, number]
-const tool = ref<Tool>('find')
-const sizes = ref<Record<Tool, number>>({ find: 36, like: 20, all: 20 }) // on the screen, as in the other brush
+const tool = ref<Brush>('find')
+const sizes = ref<Record<Brush, number>>({ find: 36, like: 20, all: 20 }) // on the screen, as in the other brush
 const size = computed({ get: () => sizes.value[tool.value], set: (v) => { sizes.value[tool.value] = v } })
 const more = ref(50)
 
@@ -28,6 +27,7 @@ let full: HTMLCanvasElement | undefined
 let small: HTMLCanvasElement | undefined // for looking at a large one from afar: much quicker to draw
 const SMALL = Math.min(2000 / Math.max(W, H), 1)
 const opened = ref(false)
+const saving = ref(false)
 const pixels = ([x0, y0, x1, y1]: Box) => {
   const { data } = full!.getContext('2d')!.getImageData(x0, y0, x1 - x0, y1 - y0)
   return { width: x1 - x0, height: y1 - y0, data }
@@ -304,20 +304,28 @@ function up(e: PointerEvent) {
 }
 const scroll = (e: WheelEvent) => { if (!live) wheel(e) }
 
+// nothing about saving: that happens with Done
+useDesk({
+  undo, redo,
+  canUndo: computed(() => (!!steps.value.length || !!areas.value.length) && !filling.value.length && !saving.value),
+  canRedo: computed(() => !!undone.value.length && !filling.value.length && !saving.value),
+})
+
+/** Enter presses the button that has the focus. Not one that is chosen already, such as the brush or this tool. */
+const presses = (e: KeyboardEvent) => onButton(e) && !(e.target as Element).closest('.stage, [role=radio], nav [aria-pressed=true]')
 function keys(e: KeyboardEvent) {
-  if (saving.value || question.value) return
-  const on = e.target as HTMLElement
-  if (on.matches('input[type=text]')) return
+  if (saving.value) return
   const k = e.key.toLowerCase()
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo)() }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo() }
   else if (e.ctrlKey || e.metaKey || e.altKey) return
   // first the marks go, only then the picture closes
-  else if (k === 'escape' && areas.value.length) { e.stopImmediatePropagation(); clear() }
-  else if (k === 'enter' && kept.value.length && !on.matches('header button, .side button:not([role=radio])')) { e.preventDefault(); fillFound() }
+  else if (k === 'escape' && areas.value.length) { e.stopPropagation(); clear() }
+  else if (k === 'enter' && kept.value.length && !presses(e)) { e.preventDefault(); fillFound() }
   else if (k === '[') size.value = Math.max(6, Math.round(size.value * 0.8))
   else if (k === ']') size.value = Math.min(160, Math.round(size.value * 1.25))
-  else if (k === ' ' && (pointer.value || !on.matches('button, input'))) { e.preventDefault(); space.value = true }
+  // over the picture, space moves it, even when a button was used last
+  else if (k === ' ' && (pointer.value || !onButton(e))) { e.preventDefault(); space.value = true }
   else if (k === 'h') moving.value = !moving.value
   else if (live) return
   else if (k === '+' || k === '=') zoom(1.5)
@@ -329,11 +337,11 @@ function release(e: KeyboardEvent) {
   e.preventDefault()
   space.value = false
 }
-const leave = () => { space.value = false }
+const leave = () => { space.value = false } // the key may come up in another window
+useKeys(keys, release)
 
 // ---------- keeping ----------
 
-const saving = ref(false)
 const changed = computed(() => !!steps.value.length || !!filling.value.length)
 const { id } = props.picture
 watch(changed, (c) => (c ? unsaved.add(id) : unsaved.delete(id)))
@@ -372,8 +380,6 @@ async function original() {
 }
 
 onMounted(async () => {
-  addEventListener('keydown', keys, true)
-  addEventListener('keyup', release)
   addEventListener('blur', leave)
   await attempt(async () => {
     const i = await loadPicture(image(props.picture, 'input'))
@@ -391,8 +397,6 @@ onMounted(async () => {
   if (!full) note('The editor could not open. Try again.')
 })
 onBeforeUnmount(() => {
-  removeEventListener('keydown', keys, true)
-  removeEventListener('keyup', release)
   removeEventListener('blur', leave)
   cancelAnimationFrame(frame)
   clearTimeout(timer)
@@ -405,74 +409,55 @@ onBeforeUnmount(() => {
   })
 })
 
-const tools: { id: Tool; icon: Component; name: string; about: string }[] = [
+const tools: Tool<Brush>[] = [
   { id: 'find', icon: FindIcon, name: 'Find marks', about: 'Paint roughly over text, a date or dots. Only the marks themselves are chosen.' },
   { id: 'like', icon: LikeIcon, name: 'Find more like this', about: 'Paint over one dot, best one that stands free. Others like it are chosen too.' },
   { id: 'all', icon: FillIcon, name: 'Fill all', about: 'Everything under the brush is filled at once. For a small object.' },
 ]
+const HINT = 'text-[13px] text-soft'
 </script>
 
 <template>
   <div
-    ref="stage" class="stage mat paint" :class="{ hand, held: panning }"
+    ref="stage" class="stage paint" :class="{ hand, held: panning }"
     @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up" @pointerleave="pointer = null"
     @wheel.prevent="scroll" @contextmenu.prevent
   >
     <canvas ref="screen" />
-    <span v-if="!opened" class="loading">Opening…</span>
-    <div class="zoom" @pointerdown.stop @pointermove.stop @pointerenter="pointer = null">
-      <button type="button" class="mover" :aria-pressed="moving" aria-label="Move the picture" title="Move the picture (H, or hold space)" @click="moving = !moving">
-        <HandIcon />
-      </button>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
-      <output>{{ Math.round(view.z * 100) }}%</output>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
-      <button type="button" @click="fit">Fit</button>
-    </div>
+    <span v-if="!opened" class="relative text-white/70">Opening…</span>
+    <BaseZoomBar v-model:hand="moving" :percent="view.z * 100" @zoom="zoom" @fit="fit" @pointerenter="pointer = null" />
   </div>
 
-  <div class="side">
-    <p v-if="picture.kind === 'photo' && picture.frame" class="hint">This shows the whole photo. Your crop stays.</p>
-    <div class="tools three" role="radiogroup" aria-label="Brush">
-      <button v-for="t in tools" :key="t.id" type="button" role="radio" :aria-checked="tool === t.id" :disabled="saving" @click="tool = t.id; moving = false">
-        <strong><component :is="t.icon" />{{ t.name }}</strong><span>{{ t.about }}</span>
-      </button>
-    </div>
+  <EditorSide>
+    <p v-if="picture.kind === 'photo' && picture.frame" :class="HINT">This shows the whole photo. Your crop stays.</p>
 
-    <div v-if="areas.length" class="found">
+    <BaseNotice v-if="areas.length">
       <strong role="status">
         <template v-if="looking || !looked">Looking…</template>
         <template v-else>{{ found.length ? `${kept.length} ${kept.length === 1 ? 'mark' : 'marks'} chosen` : 'Nothing found here' }}</template>
       </strong>
-      <p v-if="all > MOST" class="hint">There are {{ all }}. These are the {{ MOST }} closest; look again after filling them.</p>
-      <p v-else-if="found.length" class="hint">Click a yellow one to leave it out{{ tool === 'find' ? ', or paint to add more' : '' }}.</p>
-      <p v-else-if="looked && !looking" class="hint">Move the slider to "more", or use "Fill all".</p>
-      <label class="slider">
-        <span>Find less</span><output>Find more</output>
-        <input v-model.number="more" type="range" min="0" max="100" :step="STEP" aria-label="How much to find" />
-      </label>
-      <div class="row">
-        <button type="button" class="btn main grow" :disabled="!kept.length || looking" @click="fillFound">Fill in</button>
-        <button type="button" class="btn grow" @click="clear">Clear</button>
+      <p v-if="all > MOST" :class="HINT">There are {{ all }}. These are the {{ MOST }} closest; look again after filling them.</p>
+      <p v-else-if="found.length" :class="HINT">Click a yellow one to leave it out{{ tool === 'find' ? ', or paint to add more' : '' }}.</p>
+      <p v-else-if="looked && !looking" :class="HINT">Move the slider to "more", or use "Fill all".</p>
+      <BaseAmount v-model="more" label="How much to find" :ends="['Find less', 'Find more']" :step="STEP" />
+      <div class="grid grid-cols-2 gap-1.5">
+        <UButton label="Fill in" color="primary" variant="solid" :disabled="!kept.length || looking" @click="fillFound" />
+        <UButton label="Clear" @click="clear" />
       </div>
-    </div>
+    </BaseNotice>
 
-    <label class="slider">
-      <span>Brush size</span><output>{{ size }}</output>
-      <input v-model.number="size" type="range" min="6" max="160" />
-    </label>
+    <BaseToolPicker v-model="tool" label="Brush" :tools="tools" :disabled="saving" @pick="moving = false" />
+    <BaseAmount v-model="size" label="Brush size" :min="6" :max="160" />
 
-    <div class="row">
-      <button type="button" class="btn grow" :disabled="(!steps.length && !areas.length) || !!filling.length || saving" @click="undo"><UndoIcon />Undo</button>
-      <button type="button" class="btn grow" :disabled="!undone.length || !!filling.length || saving" @click="redo"><RedoIcon />Redo</button>
-      <button type="button" class="btn grow" :disabled="!steps.length || !!filling.length || saving" @click="undoAll"><RestoreIcon />Undo all</button>
-    </div>
-
-    <div class="foot">
-      <button type="button" class="btn" :class="{ main: !areas.length }" :disabled="!changed || saving" @click="done"><DoneIcon />{{ saving ? 'Keeping them…' : 'Done' }}</button>
-      <p class="hint" role="status">{{ filling.length ? 'Filling…' : changed ? 'The result is made again when you are done, or when you leave.' : 'For small spots. This changes the picture itself, before anything else is done to it.' }}</p>
-      <button v-if="picture.touched" type="button" class="btn quiet" :disabled="saving" @click="original"><RestoreIcon />Put the original back</button>
-    </div>
-    <p class="hint keys">Two fingers to move, pinch to zoom, hold space to drag, [ and ] for the brush size, Enter to fill in, Ctrl+Z to undo.</p>
-  </div>
+    <EditorFoot>
+      <UButton
+        :icon="DoneIcon" :label="saving ? 'Keeping them…' : 'Done'" :color="areas.length ? 'neutral' : 'primary'" :variant="areas.length ? 'soft' : 'solid'"
+        :disabled="!changed || saving" @click="done"
+      />
+      <p :class="HINT" role="status">{{ filling.length ? 'Filling…' : changed ? 'The result is made again when you are done, or when you leave.' : 'For small spots. This changes the picture itself, before anything else is done to it.' }}</p>
+      <UButton :icon="RestoreIcon" label="Undo all" variant="ghost" :disabled="!steps.length || !!filling.length || saving" @click="undoAll" />
+      <UButton v-if="picture.touched" :icon="RestoreIcon" label="Put the original back" variant="ghost" :disabled="saving" @click="original" />
+      <p class="max-md:hidden" :class="HINT">Two fingers to move, pinch to zoom, hold space to drag, [ and ] for the brush size, Enter to fill in, Ctrl+Z to undo.</p>
+    </EditorFoot>
+  </EditorSide>
 </template>
