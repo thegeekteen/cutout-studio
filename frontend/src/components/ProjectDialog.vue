@@ -35,7 +35,7 @@ async function make() {
   <dialog ref="box" class="ask" aria-labelledby="new-project" @cancel.prevent="naming = null" @click.self="naming = null" @keydown.stop>
     <form v-if="naming" method="dialog" @submit.prevent="make">
       <h2 id="new-project">New project</h2>
-      <p v-if="naming.files.length">{{ naming.files.length === 1 ? `Your ${what} goes` : `Your ${naming.files.length} ${what}s go` }} into it.{{ pdf ? ' If a PDF has several pages, you choose them next.' : '' }}</p>
+      <p v-if="naming.files.length">{{ naming.files.length === 1 ? `Your ${what} goes` : `Your ${naming.files.length} ${what}s go` }} into it.{{ pdf ? ' You choose the pages of a PDF next.' : '' }}</p>
       <label class="field">Name<input v-model="name" type="text" maxlength="80" placeholder="New project" autocomplete="off" spellcheck="false" autofocus /></label>
       <div class="field">
         {{ naming.files.length ? 'Add as' : 'Start with' }}

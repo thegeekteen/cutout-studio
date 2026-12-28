@@ -1,8 +1,9 @@
 import type { Options } from '../types'
 import { Core } from './core'
+import { small } from './device'
 import { BrowserFiles, FULL } from './files'
 import { LIMITS } from './jobs'
-import { Chosen, small } from './models/use'
+import { Chosen } from './models/use'
 import { Workers } from './pool'
 import { SIZES } from './studio'
 

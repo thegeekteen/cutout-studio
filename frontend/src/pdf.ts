@@ -1,16 +1,26 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { small } from './core/device'
 
 // The pages of a PDF as pictures. PDF.js does the work, in a worker of its own. It is fetched when the first PDF comes.
 
-const DPI = 300
-const MOST = 16_000_000 // pixels of one page: phones draw no more
+/** How the pages are drawn. */
+export interface Look {
+  dpi: number
+  background: 'transparent' | 'white'
+}
+
+const MOST = 36_000_000 // pixels of one page: A4 and Letter at 600 dpi
+const MOST_SMALL = 16_000_000 // phones and iPads draw no more
 const LONGEST = 16_000 // browsers draw no longer side
+const HEAVIEST = 60 * 1024 * 1024 // the app takes no larger file
 const PREVIEW = 360
+
+const most = () => (small() || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? MOST_SMALL : MOST) // an iPad says it is a Mac
 
 export const isPdf = (f: { name: string; type: string }) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
 
 /** How much larger to draw a page of this size, in points of 1/72 inch. */
-export const scaleOf = (w: number, h: number) => Math.min(DPI / 72, Math.sqrt(MOST / (w * h)), LONGEST / Math.max(w, h))
+export const scaleOf = (w: number, h: number, dpi: number, limit = most()) => Math.min(dpi / 72, Math.sqrt(limit / (w * h)), LONGEST / Math.max(w, h))
 
 /** "Report page 03": sorts well, and the number stays when the name is cut to 80 characters later. */
 export function pageName(file: string, n: number, count: number): string {
@@ -21,13 +31,22 @@ export function pageName(file: string, n: number, count: number): string {
 export interface Pdf {
   name: string
   count: number
-  /** An address of a small picture of this page, until `close`. */
+  /** Of this page, in points of 1/72 inch. */
+  size: (n: number) => Promise<[number, number]>
+  /** An address of a small picture of this page, see-through where nothing is drawn, until `close`. */
   preview: (n: number) => Promise<string>
-  page: (n: number) => Promise<File>
+  page: (n: number, look: Look) => Promise<File>
   close: () => Promise<void>
 }
 
-async function draw(doc: PDFDocumentProxy, n: number, scale: (w: number, h: number) => number, type: string): Promise<Blob> {
+/** Lets the page breathe between two parts of the work. A timer would wait too long while another tab is in front. */
+function soon(go: () => void) {
+  const { port1, port2 } = new MessageChannel()
+  port1.onmessage = () => { port1.close(); go() }
+  port2.postMessage(0)
+}
+
+async function draw(doc: PDFDocumentProxy, n: number, scale: (w: number, h: number) => number, background: Look['background']): Promise<Blob> {
   const page = await doc.getPage(n)
   const { width, height } = page.getViewport({ scale: 1 })
   const viewport = page.getViewport({ scale: scale(width, height) })
@@ -36,8 +55,14 @@ async function draw(doc: PDFDocumentProxy, n: number, scale: (w: number, h: numb
   canvas.height = Math.max(1, Math.round(viewport.height))
   try {
     // as it would be printed. For the screen it would also stop while another tab is in front.
-    await page.render({ canvas, viewport, intent: 'print' }).promise
-    return await new Promise<Blob>((yes, no) => canvas.toBlob((b) => (b ? yes(b) : no(new Error('This page is too large for this device.'))), type, 0.8))
+    const how = { viewport, intent: 'print' }
+    // on a canvas of its own choice PDF.js always paints a solid page
+    const task = page.render(background === 'white' ? { ...how, canvas } : { ...how, canvas: null, canvasContext: canvas.getContext('2d')!, background: '#0000' })
+    task.onContinue = soon
+    await task.promise
+    const as = (type: string) => new Promise<Blob>((yes, no) => canvas.toBlob((b) => (b ? yes(b) : no(new Error('This page is too large for this device.'))), type, 0.95))
+    const png = await as('image/png')
+    return png.size > HEAVIEST ? await as(background === 'white' ? 'image/jpeg' : 'image/webp') : png
   } finally {
     canvas.width = canvas.height = 0 // Safari keeps the memory otherwise
     page.cleanup()
@@ -79,18 +104,22 @@ export async function openPdf(file: File): Promise<Pdf> {
   let choosing = true
   return {
     name, count: doc.numPages,
+    async size(n) {
+      const { width, height } = (await doc.getPage(n)).getViewport({ scale: 1 })
+      return [width, height]
+    },
     preview: (n) => inTurn(async () => {
       if (!choosing) return '' // the dialog is closed
-      const url = URL.createObjectURL(await draw(doc, n, (w, h) => PREVIEW / Math.max(w, h), 'image/jpeg'))
+      const url = URL.createObjectURL(await draw(doc, n, (w, h) => (doc.numPages === 1 ? 2 : 1) * PREVIEW / Math.max(w, h), 'transparent'))
       previews.push(url)
       return url
     }),
-    page(n) {
+    page(n, { dpi, background }) {
       choosing = false
       return inTurn(async () => {
         const as = pageName(name, n, doc.numPages)
-        const png = await draw(doc, n, scaleOf, 'image/png').catch((e) => { throw new Error(`${as}: this page could not be drawn.`, { cause: e }) })
-        return new File([png], `${as}.png`, { type: 'image/png' })
+        const picture = await draw(doc, n, (w, h) => scaleOf(w, h, dpi), background).catch((e) => { throw new Error(`${as}: this page could not be drawn.`, { cause: e }) })
+        return new File([picture], `${as}.${picture.type.slice(6)}`, { type: picture.type })
       })
     },
     async close() {

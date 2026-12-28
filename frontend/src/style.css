@@ -134,7 +134,14 @@ h2 + p + .places { margin-top: -8px; }
 .leaves p { flex: 1; margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .leaves ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(118px, 28%), 1fr)); gap: 12px; max-height: 56dvh; margin: 8px -8px 16px; padding: 8px; overflow: auto; }
 .leaves li button { position: relative; display: grid; gap: 6px; justify-items: center; width: 100%; padding: 10px 10px 6px; border: 0; border-radius: 10px; background: var(--ground); font-size: 13px; font-variant-numeric: tabular-nums; user-select: none; }
-.leaves li img { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; }
+.leaf { display: grid; place-items: center; width: 100%; aspect-ratio: 3 / 4; }
+.leaf img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; background: #fff; }
+/* light and dark squares: whatever is on the page, it can be seen */
+.transparent .leaf img { background: repeating-conic-gradient(#7d9c96 0 25%, #a5c3bd 0 50%) 0 0 / 16px 16px; }
+.leaves ul.one { grid-template-columns: minmax(0, 270px); justify-content: center; }
+.page-look { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.leaves .page-look .field { margin-bottom: 8px; }
+.leaves p.hint { margin: 0 0 16px; white-space: normal; }
 .leaves li [aria-checked='false'] img { opacity: 0.4; }
 .leaves li [aria-checked='true'] { box-shadow: 0 0 0 3px var(--yellow); }
 .leaves [aria-checked='true'] .check { background: var(--yellow); border-color: var(--yellow); }
@@ -384,6 +391,8 @@ aside .chosen > .more { margin-top: 16px; }
   .sheet .title { width: 110px; }
   .pages { right: 8px; bottom: 8px; }
   .grid, .projects .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  .page-look { grid-template-columns: 1fr; }
+  .leaves ul { max-height: 40dvh; }
   .folder { gap: 6px; aspect-ratio: 1; }
   .face { padding: 9px; }
   .detail { grid-template: auto auto 46dvh minmax(0, 1fr) / minmax(0, 1fr); }

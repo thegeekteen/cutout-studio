@@ -4,12 +4,6 @@ import type { Models } from '../studio'
 import { Cancelled, Engine } from './engine'
 import type { Name } from './runner'
 
-/** A phone or a small tablet: little memory, and the page is closed when it takes too much. */
-export function small(): boolean {
-  const n = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile: boolean } }
-  return n.userAgentData?.mobile || /Android|iPhone|iPad|iPod/.test(n.userAgent) || (n.deviceMemory ?? 8) <= 4
-}
-
 /** The models as chosen, and what the page should know about them. */
 export class Chosen implements Models {
   private engine: Engine
