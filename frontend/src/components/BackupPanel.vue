@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { api } from '../api'
+import { BackupIcon, OpenIcon } from '../icons'
 import { get, making, openBackup, opening, state } from '../store'
 
 const zip = ref<HTMLInputElement>()
@@ -23,8 +24,8 @@ function picked(e: Event) {
       <template v-if="room && room.used > 1e7"> In use: {{ size(room.used) }}, models included.</template>
     </p>
     <div class="row">
-      <button v-if="state.projects?.length" type="button" class="btn" :disabled="!!making.length" @click="get(api.saveBackup)">Save a backup</button>
-      <button type="button" class="btn" :disabled="opening !== null" @click="zip?.click()">{{ opening === null ? 'Open a backup' : `Opening… ${Math.round(opening * 100)} %` }}</button>
+      <button v-if="state.projects?.length" type="button" class="btn" :disabled="!!making.length" @click="get(api.saveBackup)"><BackupIcon />Save a backup</button>
+      <button type="button" class="btn" :disabled="opening !== null" @click="zip?.click()"><OpenIcon />{{ opening === null ? 'Open a backup' : `Opening… ${Math.round(opening * 100)} %` }}</button>
     </div>
     <input ref="zip" type="file" accept=".zip,application/zip" hidden @change="picked" />
   </section>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { api, image, stickerAt, type Picture, type Sheet, type SheetItem } from '../api'
+import { AddIcon, BackIcon, CloseIcon, CopyIcon, DownloadIcon, NextIcon, PreviousIcon, RedoIcon, RemoveIcon, TurnRightIcon, UndoIcon } from '../icons'
 import { PAPER, attempt, get, length, question, ready, removeSheet, seenSheet, svgToo, unit, unsaved } from '../store'
 import NameField from './NameField.vue'
 import Pic from './Pic.vue'
@@ -326,16 +327,16 @@ onBeforeUnmount(() => {
 <template>
   <section class="detail sheet" role="dialog" aria-modal="true" aria-label="Sticker sheet">
     <header>
-      <button type="button" class="btn" @click="$emit('close')">←<span class="long">&nbsp;All stickers</span></button>
+      <button type="button" class="btn" aria-label="All stickers" @click="$emit('close')"><BackIcon /><span class="long">All stickers</span></button>
       <NameField v-if="doc" class="title" :name="doc.name" :save="rename" aria-label="Name of the sheet" />
       <span class="hint long" role="status">
         <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="changed(0)">Save again</button></template>
         <template v-else>{{ saving ? 'Saving…' : 'Saved' }}</template>
       </span>
       <span class="grow" />
-      <button type="button" class="btn" :disabled="!past.length" @click="undo">Undo</button>
-      <button type="button" class="btn long" :disabled="!future.length" @click="redo">Redo</button>
-      <button v-if="doc?.items.length" type="button" class="btn main" @click="download">Download</button>
+      <button type="button" class="btn" aria-label="Undo" :disabled="!past.length" @click="undo"><UndoIcon /><span class="long">Undo</span></button>
+      <button type="button" class="btn" aria-label="Redo" :disabled="!future.length" @click="redo"><RedoIcon /><span class="long">Redo</span></button>
+      <button v-if="doc?.items.length" type="button" class="btn main" @click="download"><DownloadIcon />Download</button>
     </header>
 
     <div
@@ -364,12 +365,12 @@ onBeforeUnmount(() => {
       <p v-else-if="doc && !here.length" class="arranging">This page is empty.</p>
       <div v-if="doc" class="pages" @pointerdown.stop>
         <template v-if="doc.pages > 1">
-          <button type="button" aria-label="Previous page" :disabled="page === 1" @click="page--">‹</button>
+          <button type="button" aria-label="Previous page" :disabled="page === 1" @click="page--"><PreviousIcon /></button>
           <span>Page {{ page }} of {{ doc.pages }}</span>
-          <button type="button" aria-label="Next page" :disabled="page === doc.pages" @click="page++">›</button>
+          <button type="button" aria-label="Next page" :disabled="page === doc.pages" @click="page++"><NextIcon /></button>
           <button v-if="!here.length" type="button" @click="dropPage">Remove page</button>
         </template>
-        <button type="button" @click="addPage">Add page</button>
+        <button type="button" @click="addPage"><AddIcon />Add page</button>
       </div>
     </div>
 
@@ -383,10 +384,10 @@ onBeforeUnmount(() => {
           <UnitSwitch />
         </div>
         <div class="buttons">
-          <button type="button" class="btn" @click="turn">Turn 90°</button>
-          <button type="button" class="btn" :disabled="busy" @click="again">Duplicate</button>
-          <button v-if="doc.pages > 1" type="button" class="btn" @click="toPage((page % doc.pages) + 1)">To page {{ (page % doc.pages) + 1 }}</button>
-          <button type="button" class="btn" @click="drop">Take off</button>
+          <button type="button" class="btn" @click="turn"><TurnRightIcon />Turn 90°</button>
+          <button type="button" class="btn" :disabled="busy" @click="again"><CopyIcon />Duplicate</button>
+          <button v-if="doc.pages > 1" type="button" class="btn" @click="toPage((page % doc.pages) + 1)"><NextIcon />To page {{ (page % doc.pages) + 1 }}</button>
+          <button type="button" class="btn" @click="drop"><CloseIcon />Take off</button>
         </div>
       </div>
       <div v-else class="result">
@@ -426,14 +427,14 @@ onBeforeUnmount(() => {
               <Pic :src="image(p, 'preview')" alt="" lazy />
               <span class="grow">{{ p.name }}</span>
               <span class="hint">{{ count(p) || '' }}</span>
-              <button type="button" class="btn" :disabled="busy" :aria-label="`Add ${p.name}`" @click="more([p.id])">+</button>
+              <button type="button" class="btn" :disabled="busy" :aria-label="`Add ${p.name}`" @click="more([p.id])"><AddIcon /></button>
             </li>
           </ul>
         </fieldset>
       </div>
       <div class="foot">
         <label class="switch"><input v-model="svgToo" type="checkbox" /><span>Download the cut line (SVG) too</span></label>
-        <button type="button" class="btn quiet" @click="away">Delete this sheet</button>
+        <button type="button" class="btn quiet" @click="away"><RemoveIcon />Delete this sheet</button>
       </div>
     </div>
   </section>

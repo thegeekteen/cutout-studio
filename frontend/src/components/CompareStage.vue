@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import type { Frame } from '../api'
 import { lay, turned, WHOLE } from '../core/frame'
+import { AddIcon, GripIcon, LessIcon } from '../icons'
 import { fitting, useView } from '../view'
 import Pic from './Pic.vue'
 
@@ -67,15 +68,15 @@ function up(e: PointerEvent) {
           class="grip" role="slider" tabindex="0" aria-label="Line between before and after" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(cut * 100)"
           :style="{ left: `${line}px`, top: `${Math.max(view.y, 0)}px`, height: `${Math.min(view.y + size[1] * view.z, room.h) - Math.max(view.y, 0)}px` }"
           @keydown.left.stop.prevent="slide(line - room.w / 25)" @keydown.right.stop.prevent="slide(line + room.w / 25)"
-        ><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6" /></svg></i></div>
+        ><i><GripIcon /></i></div>
         <span class="lab l">Before</span><span class="lab r">After</span>
       </template>
     </template>
     <div v-if="working" class="working" role="status"><span>{{ working }}</span><progress :value="progress" :aria-label="working" /></div>
     <div class="zoom" @pointerdown.stop>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
+      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
       <button type="button" @click="fit">Fit</button>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
+      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
     </div>
   </div>
 </template>

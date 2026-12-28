@@ -6,6 +6,7 @@ import PagesDialog from './components/PagesDialog.vue'
 import ProjectDialog from './components/ProjectDialog.vue'
 import ProjectPage from './components/ProjectPage.vue'
 import ProjectsPage from './components/ProjectsPage.vue'
+import { CloseIcon } from './icons'
 import { VIEWS, projectId, view } from './route'
 import { addFiles, dismiss, enter, made, making, moving, naming, picking, question, state, unsaved } from './store'
 
@@ -47,7 +48,7 @@ onMounted(() => {
       <button type="button" class="btn" @click="making.forEach((m) => m.cancel())">Cancel</button>
     </div>
     <div class="notes" role="alert">
-      <p v-for="n in state.notes" :key="n.id">{{ n.text }} <button type="button" aria-label="Dismiss" @click="dismiss(n.id)">✕</button></p>
+      <p v-for="n in state.notes" :key="n.id">{{ n.text }} <button type="button" aria-label="Dismiss" @click="dismiss(n.id)"><CloseIcon /></button></p>
     </div>
   </div>
 </template>

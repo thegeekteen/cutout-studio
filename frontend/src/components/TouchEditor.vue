@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, type Component } from 'vue'
 import { api, image, type Box, type Mark, type Patch, type Picture } from '../api'
 import { boxOf, groups, holeOf, markOf, moved, roomFor } from '../core/heal'
 import { MOST, STEP, around } from '../core/spots'
+import { AddIcon, DoneIcon, FillIcon, FindIcon, HandIcon, LessIcon, LikeIcon, RedoIcon, RestoreIcon, UndoIcon } from '../icons'
 import { canvas, load } from '../paint'
 import { ask, attempt, note, question, touch, unsaved } from '../store'
 import { useView } from '../view'
@@ -405,10 +406,10 @@ onBeforeUnmount(() => {
   })
 })
 
-const tools: { id: Tool; name: string; about: string }[] = [
-  { id: 'find', name: 'Find marks', about: 'Paint roughly over text, a date or dots. Only the marks themselves are chosen.' },
-  { id: 'like', name: 'Find more like this', about: 'Paint over one dot, best one that stands free. Others like it are chosen too.' },
-  { id: 'all', name: 'Fill all', about: 'Everything under the brush is filled at once. For a small object.' },
+const tools: { id: Tool; icon: Component; name: string; about: string }[] = [
+  { id: 'find', icon: FindIcon, name: 'Find marks', about: 'Paint roughly over text, a date or dots. Only the marks themselves are chosen.' },
+  { id: 'like', icon: LikeIcon, name: 'Find more like this', about: 'Paint over one dot, best one that stands free. Others like it are chosen too.' },
+  { id: 'all', icon: FillIcon, name: 'Fill all', about: 'Everything under the brush is filled at once. For a small object.' },
 ]
 </script>
 
@@ -422,11 +423,11 @@ const tools: { id: Tool; name: string; about: string }[] = [
     <span v-if="!opened" class="loading">Opening…</span>
     <div class="zoom" @pointerdown.stop @pointermove.stop @pointerenter="pointer = null">
       <button type="button" class="mover" :aria-pressed="moving" aria-label="Move the picture" title="Move the picture (H, or hold space)" @click="moving = !moving">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg>
+        <HandIcon />
       </button>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
+      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
       <output>{{ Math.round(view.z * 100) }}%</output>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
+      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
       <button type="button" @click="fit">Fit</button>
     </div>
   </div>
@@ -435,7 +436,7 @@ const tools: { id: Tool; name: string; about: string }[] = [
     <p v-if="picture.kind === 'photo' && picture.frame" class="hint">This shows the whole photo. Your crop stays.</p>
     <div class="tools three" role="radiogroup" aria-label="Brush">
       <button v-for="t in tools" :key="t.id" type="button" role="radio" :aria-checked="tool === t.id" :disabled="saving" @click="tool = t.id; moving = false">
-        <strong>{{ t.name }}</strong><span>{{ t.about }}</span>
+        <strong><component :is="t.icon" />{{ t.name }}</strong><span>{{ t.about }}</span>
       </button>
     </div>
 
@@ -463,15 +464,15 @@ const tools: { id: Tool; name: string; about: string }[] = [
     </label>
 
     <div class="row">
-      <button type="button" class="btn grow" :disabled="(!steps.length && !areas.length) || !!filling.length || saving" @click="undo">Undo</button>
-      <button type="button" class="btn grow" :disabled="!undone.length || !!filling.length || saving" @click="redo">Redo</button>
-      <button type="button" class="btn grow" :disabled="!steps.length || !!filling.length || saving" @click="undoAll">Undo all</button>
+      <button type="button" class="btn grow" :disabled="(!steps.length && !areas.length) || !!filling.length || saving" @click="undo"><UndoIcon />Undo</button>
+      <button type="button" class="btn grow" :disabled="!undone.length || !!filling.length || saving" @click="redo"><RedoIcon />Redo</button>
+      <button type="button" class="btn grow" :disabled="!steps.length || !!filling.length || saving" @click="undoAll"><RestoreIcon />Undo all</button>
     </div>
 
     <div class="foot">
-      <button type="button" class="btn" :class="{ main: !areas.length }" :disabled="!changed || saving" @click="done">{{ saving ? 'Keeping them…' : 'Done' }}</button>
+      <button type="button" class="btn" :class="{ main: !areas.length }" :disabled="!changed || saving" @click="done"><DoneIcon />{{ saving ? 'Keeping them…' : 'Done' }}</button>
       <p class="hint" role="status">{{ filling.length ? 'Filling…' : changed ? 'The result is made again when you are done, or when you leave.' : 'For small spots. This changes the picture itself, before anything else is done to it.' }}</p>
-      <button v-if="picture.touched" type="button" class="btn quiet" :disabled="saving" @click="original">Put the original back</button>
+      <button v-if="picture.touched" type="button" class="btn quiet" :disabled="saving" @click="original"><RestoreIcon />Put the original back</button>
     </div>
     <p class="hint keys">Two fingers to move, pinch to zoom, hold space to drag, [ and ] for the brush size, Enter to fill in, Ctrl+Z to undo.</p>
   </div>

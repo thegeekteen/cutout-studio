@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { Light, LookName, PhotoSettings } from '../api'
 import { NO_LIGHT, tone } from '../core/light'
 import type { Pixels } from '../core/pixels'
+import { AutoIcon, RestoreIcon } from '../icons'
 import { usePanel } from '../panel'
 import { autoLight } from '../store'
 import MixedMark from './MixedMark.vue'
@@ -45,7 +46,7 @@ watch(() => props.sample, async (p) => {
 
 <template>
   <div class="settings light">
-    <button type="button" class="btn" :disabled="busy" @click="byItself">{{ busy ? 'Looking…' : 'Improve automatically' }}</button>
+    <button type="button" class="btn" :disabled="busy" @click="byItself"><AutoIcon />{{ busy ? 'Looking…' : 'Improve automatically' }}</button>
     <fieldset>
       <legend>Look <MixedMark v-if="mine.look === undefined" /></legend>
       <div class="looks" :class="{ bare: !sample }">
@@ -65,6 +66,6 @@ watch(() => props.sample, async (p) => {
         <input :value="mine[k] ?? 0" type="range" :min="k === 'edges' ? 0 : -100" max="100" @input="set({ [k]: +($event.target as HTMLInputElement).value }, 200)" @dblclick="set({ [k]: 0 })" />
       </label>
     </details>
-    <button type="button" class="btn quiet" :disabled="same" @click="set({ ...NO_LIGHT })">Undo all light changes</button>
+    <button type="button" class="btn quiet" :disabled="same" @click="set({ ...NO_LIGHT })"><RestoreIcon />Undo all light changes</button>
   </div>
 </template>

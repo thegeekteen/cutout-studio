@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { AddIcon, NewProjectIcon } from '../icons'
 import { naming, state } from '../store'
 import BackupPanel from './BackupPanel.vue'
 import ProjectTile from './ProjectTile.vue'
@@ -17,7 +18,7 @@ const make = () => (naming.value = { files: [] })
     <h1>Cutout Studio</h1>
     <span v-if="progress" class="progress" role="status">{{ progress }}</span>
     <span class="grow" />
-    <button v-if="state.projects?.length" type="button" class="btn main" @click="make">New project</button>
+    <button v-if="state.projects?.length" type="button" class="btn main" @click="make"><AddIcon />New project</button>
   </header>
 
   <p v-if="state.health?.message" class="banner" role="status">{{ state.health.message }}</p>
@@ -31,6 +32,7 @@ const make = () => (naming.value = { files: [] })
   </main>
   <main v-else-if="state.projects" class="empty">
     <button type="button" class="drop mat" @click="make">
+      <NewProjectIcon />
       <strong>Make your first project</strong>
       <span>A project keeps the stickers, sheets and photos of one job together.</span>
       <span>Click to start, or drop pictures here.</span>

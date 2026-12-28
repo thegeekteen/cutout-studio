@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { api, image, type Box, type Sections, type Sticker } from '../api'
+import { AddIcon, ApartIcon, AroundIcon, CloseIcon, JoinIcon, LessIcon, SplitIcon } from '../icons'
 import { canvas, load } from '../paint'
 import { attempt, split } from '../store'
 import { useView } from '../view'
@@ -229,9 +230,9 @@ onBeforeUnmount(() => { round++; cancelAnimationFrame(frame) })
       :style="b.style" @pointerdown.stop @click="b.g.on = !b.g.on"
     >{{ b.n + 1 }}</button>
     <div class="zoom" @pointerdown.stop>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
+      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
       <output>{{ Math.round(view.z * 100) }}%</output>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
+      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
       <button type="button" @click="fit">Fit</button>
     </div>
   </div>
@@ -248,18 +249,18 @@ onBeforeUnmount(() => { round++; cancelAnimationFrame(frame) })
       </template>
     </div>
     <button type="button" class="btn main" :disabled="!on.length || looking || busy" @click="go">
-      {{ busy ? 'Splitting…' : on.length === 1 ? 'Make 1 sticker' : `Split into ${on.length} stickers` }}
+      <SplitIcon />{{ busy ? 'Splitting…' : on.length === 1 ? 'Make 1 sticker' : `Split into ${on.length} stickers` }}
     </button>
     <p class="hint">This picture stays as it is. The new ones are made once more from the start, each on its own, for a finer edge.</p>
 
     <div class="foot">
-      <button type="button" class="btn" :aria-pressed="drawing" :disabled="!groups.length || looking || busy" @click="drawing = !drawing">{{ drawing ? 'Stop drawing' : 'Draw around one' }}</button>
+      <button type="button" class="btn" :aria-pressed="drawing" :disabled="!groups.length || looking || busy" @click="drawing = !drawing"><CloseIcon v-if="drawing" /><AroundIcon v-else />{{ drawing ? 'Stop drawing' : 'Draw around one' }}</button>
       <p v-if="missed" class="hint bad" role="alert">Nothing was cut out there. Try again, or <button type="button" class="link" @click="$emit('fix')">bring it back first</button>.</p>
       <p v-else class="hint">{{ drawing ? 'Draw a line around it now. What is inside becomes a part of its own.' : 'For things that touch each other.' }}</p>
       <button v-if="lines.length" type="button" class="btn quiet" :disabled="looking || busy" @click="noLines">Remove the {{ lines.length === 1 ? 'line' : 'lines' }}</button>
-      <button type="button" class="btn" :disabled="on.length < 2 || looking || busy" @click="join">Join ticked parts</button>
+      <button type="button" class="btn" :disabled="on.length < 2 || looking || busy" @click="join"><JoinIcon />Join ticked parts</button>
       <p class="hint">For one sticker of several parts.</p>
-      <button v-if="joined" type="button" class="btn quiet" :disabled="looking || busy" @click="apart">Take joined parts apart</button>
+      <button v-if="joined" type="button" class="btn quiet" :disabled="looking || busy" @click="apart"><ApartIcon />Take joined parts apart</button>
     </div>
     <p class="hint">Is something not there at all? <button type="button" class="link" @click="$emit('fix')">Bring it back first</button></p>
   </div>

@@ -3,6 +3,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { api, image, look, type Photo, type PhotoSettings } from '../api'
 import { plain } from '../core/light'
 import { busyField, useCover } from '../dialog'
+import { AllIcon, BackIcon, CropIcon, CutoutIcon, DownloadIcon, LightIcon, NextIcon, PreviousIcon, RemoveIcon, SettingsIcon, StickerIcon, TextIcon, TouchIcon } from '../icons'
 import { change, get, growth, makeSticker, pixels, question, remove, rename, retry, steps, useForAll } from '../store'
 import BrushEditor from './BrushEditor.vue'
 import CompareStage from './CompareStage.vue'
@@ -77,27 +78,27 @@ async function away() {
 <template>
   <section ref="dialog" class="detail" role="dialog" aria-modal="true" :aria-label="p.name" tabindex="-1">
     <header>
-      <button type="button" class="btn" @click="$emit('close')">←<span class="long">&nbsp;All photos</span></button>
+      <button type="button" class="btn" aria-label="All photos" @click="$emit('close')"><BackIcon /><span class="long">All photos</span></button>
       <h2><NameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name of the photo" /></h2>
       <span class="grow" />
       <template v-if="many">
-        <button type="button" class="btn quiet" aria-label="Previous photo" @click="$emit('step', -1)">‹</button>
-        <button type="button" class="btn quiet" aria-label="Next photo" @click="$emit('step', 1)">›</button>
+        <button type="button" class="btn quiet" aria-label="Previous photo" @click="$emit('step', -1)"><PreviousIcon /></button>
+        <button type="button" class="btn quiet" aria-label="Next photo" @click="$emit('step', 1)"><NextIcon /></button>
       </template>
-      <button type="button" class="btn main" :disabled="p.status !== 'ready'" @click="download">Download</button>
+      <button type="button" class="btn main" :disabled="p.status !== 'ready'" @click="download"><DownloadIcon />Download</button>
     </header>
 
     <div class="seg tabs many" role="tablist">
-      <button type="button" role="tab" :aria-selected="tab === 'look'" :aria-pressed="tab === 'look'" @click="go('look')">Settings</button>
-      <button type="button" role="tab" :aria-selected="tab === 'crop'" :aria-pressed="tab === 'crop'" :disabled="!ready" @click="go('crop')">Crop</button>
-      <button type="button" role="tab" :aria-selected="tab === 'light'" :aria-pressed="tab === 'light'" :disabled="!ready" @click="go('light')">Light</button>
-      <button type="button" role="tab" :aria-selected="tab === 'mark'" :aria-pressed="tab === 'mark'" :disabled="!ready" @click="go('mark')">Text &amp; draw</button>
-      <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="go('touch')">Touch up</button>
+      <button type="button" role="tab" :aria-selected="tab === 'look'" :aria-pressed="tab === 'look'" @click="go('look')"><SettingsIcon />Settings</button>
+      <button type="button" role="tab" :aria-selected="tab === 'crop'" :aria-pressed="tab === 'crop'" :disabled="!ready" @click="go('crop')"><CropIcon />Crop</button>
+      <button type="button" role="tab" :aria-selected="tab === 'light'" :aria-pressed="tab === 'light'" :disabled="!ready" @click="go('light')"><LightIcon />Light</button>
+      <button type="button" role="tab" :aria-selected="tab === 'mark'" :aria-pressed="tab === 'mark'" :disabled="!ready" @click="go('mark')"><TextIcon />Text &amp; draw</button>
+      <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="go('touch')"><TouchIcon />Touch up</button>
       <button
         v-if="canFix || p.settings.background !== 'keep'" type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!canFix"
         title="Put back or erase parts" @click="go('fix')"
       >
-        Cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
+        <CutoutIcon />Cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
       </button>
     </div>
 
@@ -118,11 +119,11 @@ async function away() {
           <p v-if="p.status === 'failed'" class="hint bad">That did not work: {{ p.error }} <button type="button" class="link" @click="retry(p.id)">Try again</button></p>
         </div>
         <PhotoPanel ref="panel" :settings="[p.settings]" :ids="[p.id]" :growth="growth(p)" :back="p.back" @change="apply" />
-        <button v-if="canFix" type="button" class="btn" @click="tab = 'fix'">Put back or erase parts</button>
+        <button v-if="canFix" type="button" class="btn" @click="tab = 'fix'"><CutoutIcon />Put back or erase parts</button>
         <div class="foot">
-          <button type="button" class="btn" :disabled="making" @click="sticker">Make a sticker of this</button>
-          <button v-if="many" type="button" class="btn" @click="useForAll(p)">Use these for all photos</button>
-          <button type="button" class="btn quiet" @click="away">Remove</button>
+          <button type="button" class="btn" :disabled="making" @click="sticker"><StickerIcon />Make a sticker of this</button>
+          <button v-if="many" type="button" class="btn" @click="useForAll(p)"><AllIcon />Use these for all photos</button>
+          <button type="button" class="btn quiet" @click="away"><RemoveIcon />Remove</button>
         </div>
       </div>
     </template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { api, type Project } from '../api'
+import { CopyIcon, DownloadIcon, MoreIcon, RemoveIcon } from '../icons'
 import { toProject } from '../route'
 import { copying, duplicate, get, making, removeProject, state, svgToo } from '../store'
 
@@ -27,11 +28,11 @@ onBeforeUnmount(() => { removeEventListener('pointerdown', outside); removeEvent
 
 <template>
   <div ref="box" class="menu" @keydown.esc.stop="open = false">
-    <button type="button" class="btn quiet x" :aria-label="`More for ${project.name}`" :aria-expanded="open" @click="open = !open">⋯</button>
+    <button type="button" class="btn quiet x" :aria-label="`More for ${project.name}`" :aria-expanded="open" @click="open = !open"><MoreIcon /></button>
     <div v-if="open" class="items">
-      <button v-if="project.ready" type="button" :disabled="!!making.length" @click="open = false; get((w) => api.downloadProject(project.id, svgToo, w))">Download everything</button>
-      <button type="button" :disabled="copying.has(project.id)" @click="again">{{ copying.has(project.id) ? 'Making a copy…' : 'Duplicate' }}</button>
-      <button type="button" class="bad" @click="away">Delete</button>
+      <button v-if="project.ready" type="button" :disabled="!!making.length" @click="open = false; get((w) => api.downloadProject(project.id, svgToo, w))"><DownloadIcon />Download everything</button>
+      <button type="button" :disabled="copying.has(project.id)" @click="again"><CopyIcon />{{ copying.has(project.id) ? 'Making a copy…' : 'Duplicate' }}</button>
+      <button type="button" class="bad" @click="away"><RemoveIcon />Delete</button>
     </div>
   </div>
 </template>

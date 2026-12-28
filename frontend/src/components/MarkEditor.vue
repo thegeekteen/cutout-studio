@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, type Component } from 'vue'
 import { api, clean, type DrawnItem, type Extra, type Font, type Photo, type TextItem } from '../api'
 import { around, draw as drawExtras, hide, isText, measure, placed } from '../core/extras'
 import { css, fonts } from '../core/fonts'
 import { WHOLE } from '../core/frame'
 import type { Pixels } from '../core/pixels'
+import { AddIcon, AddTextIcon, ArrowIcon, BoxIcon, CopyIcon, DoneIcon, HideIcon, LessIcon, LineIcon, MarkerIcon, OvalIcon, PenIcon, RedoIcon, RemoveIcon, SelectIcon, UndoIcon } from '../icons'
 import { canvas, pixelsOf } from '../paint'
 import { attempt, note, setExtras, unsaved } from '../store'
 import { useView } from '../view'
@@ -19,7 +20,10 @@ const frame = props.picture.frame ?? WHOLE
 type Shape = DrawnItem['kind']
 type Tool = 'pick' | Shape
 type Point = [number, number]
-const TOOLS: [Tool, string][] = [['pick', 'Select'], ['pen', 'Pen'], ['marker', 'Marker'], ['arrow', 'Arrow'], ['line', 'Line'], ['box', 'Box'], ['oval', 'Oval'], ['hide', 'Hide']]
+const TOOLS: [Tool, string, Component][] = [
+  ['pick', 'Select', SelectIcon], ['pen', 'Pen', PenIcon], ['marker', 'Marker', MarkerIcon], ['arrow', 'Arrow', ArrowIcon],
+  ['line', 'Line', LineIcon], ['box', 'Box', BoxIcon], ['oval', 'Oval', OvalIcon], ['hide', 'Hide', HideIcon],
+]
 const FONTS: [Font, string][] = [['plain', 'Plain'], ['script', 'Script'], ['poster', 'Poster'], ['serif', 'Serif']]
 const STYLES: [TextItem['style'], string][] = [['plain', 'Plain'], ['outline', 'Outline'], ['box', 'Box']]
 const EMOJI = ['❤️', '⭐', '😄', '😎', '🎉', '👑', '✨', '🔥', '🌸', '👍']
@@ -401,19 +405,19 @@ const about: Record<Tool, string> = {
     <canvas ref="screen" role="img" aria-label="The photo with its text and drawings" />
     <span v-if="!base" class="loading">Opening…</span>
     <div class="zoom" @pointerdown.stop>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
+      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
       <button type="button" @click="fit">Fit</button>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
+      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
     </div>
   </div>
 
   <div class="side marks">
-    <button type="button" class="btn main" :disabled="!base" @click="write">Add text</button>
+    <button type="button" class="btn main" :disabled="!base" @click="write"><AddTextIcon />Add text</button>
     <div class="emoji" role="group" aria-label="Add an emoji">
       <button v-for="e in EMOJI" :key="e" type="button" :disabled="!base" :aria-label="`Add ${e}`" @click="addText(e, { size: long * 0.14, style: 'plain', font: 'plain' })">{{ e }}</button>
     </div>
     <div class="pens" role="radiogroup" aria-label="Tool">
-      <button v-for="[t, name] in TOOLS" :key="t" type="button" role="radio" :aria-checked="tool === t" @click="choose(t)">{{ name }}</button>
+      <button v-for="[t, name, icon] in TOOLS" :key="t" type="button" role="radio" :aria-checked="tool === t" @click="choose(t)"><component :is="icon" />{{ name }}</button>
     </div>
     <p v-if="!one" class="hint">{{ about[tool] }}</p>
 
@@ -432,17 +436,17 @@ const about: Record<Tool, string> = {
       <input :value="thick" type="range" :min="words ? 10 : 2" :max="words ? 400 : 80" @input="thicken(+($event.target as HTMLInputElement).value)" />
     </label>
     <div v-if="one" class="row">
-      <button type="button" class="btn grow" @click="again">Copy</button>
-      <button type="button" class="btn grow" @click="remove">Delete</button>
+      <button type="button" class="btn grow" @click="again"><CopyIcon />Copy</button>
+      <button type="button" class="btn grow" @click="remove"><RemoveIcon />Delete</button>
     </div>
 
     <div class="foot">
       <div class="row">
-        <button type="button" class="btn grow" :disabled="!past.length" @click="undo">Undo</button>
-        <button type="button" class="btn grow" :disabled="!future.length" @click="redo">Redo</button>
-        <button type="button" class="btn grow" :disabled="!items.length" @click="chosen = -1; set([])">Clear all</button>
+        <button type="button" class="btn grow" :disabled="!past.length" @click="undo"><UndoIcon />Undo</button>
+        <button type="button" class="btn grow" :disabled="!future.length" @click="redo"><RedoIcon />Redo</button>
+        <button type="button" class="btn grow" :disabled="!items.length" @click="chosen = -1; set([])"><RemoveIcon />Clear all</button>
       </div>
-      <button type="button" class="btn main" @click="$emit('done')">Done</button>
+      <button type="button" class="btn main" @click="$emit('done')"><DoneIcon />Done</button>
     </div>
     <p class="hint" role="status">
       <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="keep">Save again</button></template>

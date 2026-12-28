@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { type Box, type Frame, type Photo, uncropped } from '../api'
 import { isWhole, lay, shrunk, sizeOf, TILT, towards, turned, WHOLE, widest } from '../core/frame'
+import { DoneIcon, MirrorIcon, RestoreIcon, TurnLeftIcon, TurnRightIcon, UpsideDownIcon } from '../icons'
 import { pixels, setFrame, unsaved } from '../store'
 import { fitting } from '../view'
 import Pic from './Pic.vue'
@@ -203,10 +204,10 @@ onBeforeUnmount(() => {
       <span class="hint">Drag the frame or its corners. Only what is inside is kept.</span>
     </div>
     <div class="buttons">
-      <button type="button" class="btn" @click="turnLeft">Turn left</button>
-      <button type="button" class="btn" @click="turnRight">Turn right</button>
-      <button type="button" class="btn" @click="mirror">Flip sideways</button>
-      <button type="button" class="btn" @click="upsideDown">Flip over</button>
+      <button type="button" class="btn" @click="turnLeft"><TurnLeftIcon />Turn left</button>
+      <button type="button" class="btn" @click="turnRight"><TurnRightIcon />Turn right</button>
+      <button type="button" class="btn" @click="mirror"><MirrorIcon />Flip sideways</button>
+      <button type="button" class="btn" @click="upsideDown"><UpsideDownIcon />Flip over</button>
     </div>
     <label class="slider">
       <span>Straighten</span><output>{{ tilt.toFixed(1) }}°</output>
@@ -225,8 +226,8 @@ onBeforeUnmount(() => {
       </fieldset>
     </div>
     <div class="foot">
-      <button type="button" class="btn main" @click="$emit('done')">Done</button>
-      <button type="button" class="btn quiet" :disabled="whole" @click="reset">Back to the whole photo</button>
+      <button type="button" class="btn main" @click="$emit('done')"><DoneIcon />Done</button>
+      <button type="button" class="btn quiet" :disabled="whole" @click="reset"><RestoreIcon />Back to the whole photo</button>
     </div>
     <p class="hint" role="status">
       <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="keep">Save again</button></template>

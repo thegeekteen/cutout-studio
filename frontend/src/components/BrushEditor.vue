@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch, type Component } from 'vue'
 import { api, image, type Box, type Picture, type Stroke } from '../api'
+import { AddIcon, AroundIcon, BrushIcon, EraseIcon, HandIcon, LessIcon, RedoIcon, RestoreIcon, SmartIcon, UndoIcon } from '../icons'
 import { Painter, canvas, load, type Layers } from '../paint'
 import { attempt, edit, note, nothingMissing, notMissing, put, unsaved } from '../store'
 import { useView } from '../view'
@@ -341,11 +342,11 @@ onBeforeUnmount(() => {
   send().finally(() => unsaved.delete(id))
 })
 
-const tools: { id: Tool; name: string; about: string }[] = [
-  { id: 'smart', name: 'Bring back, smart', about: 'Paint roughly over a missing part. Only what differs from the background comes back.' },
-  { id: 'restore', name: 'Bring back all', about: 'Everything under the brush comes back, background too. Good for white parts on white.' },
-  { id: 'erase', name: 'Erase', about: 'Paint over what should go.' },
-  { id: 'area', name: 'Erase an area', about: 'Draw a line around it. Everything inside goes, with a clean edge.' },
+const tools: { id: Tool; icon: Component; name: string; about: string }[] = [
+  { id: 'smart', icon: SmartIcon, name: 'Bring back, smart', about: 'Paint roughly over a missing part. Only what differs from the background comes back.' },
+  { id: 'restore', icon: BrushIcon, name: 'Bring back all', about: 'Everything under the brush comes back, background too. Good for white parts on white.' },
+  { id: 'erase', icon: EraseIcon, name: 'Erase', about: 'Paint over what should go.' },
+  { id: 'area', icon: AroundIcon, name: 'Erase an area', about: 'Draw a line around it. Everything inside goes, with a clean edge.' },
 ]
 </script>
 
@@ -363,11 +364,11 @@ const tools: { id: Tool; name: string; about: string }[] = [
     />
     <div class="zoom" @pointerdown.stop @pointermove.stop @pointerenter="pointer = null">
       <button type="button" class="mover" :aria-pressed="moving" aria-label="Move the picture" title="Move the picture (H, or hold space)" @click="moving = !moving">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg>
+        <HandIcon />
       </button>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
+      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
       <output>{{ Math.round(view.z * 100) }}%</output>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
+      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
       <button type="button" @click="fit">Fit</button>
     </div>
   </div>
@@ -400,7 +401,7 @@ const tools: { id: Tool; name: string; about: string }[] = [
 
     <div class="tools" role="radiogroup" aria-label="Brush">
       <button v-for="t in tools" :key="t.id" type="button" role="radio" :aria-checked="tool === t.id" @click="tool = t.id; moving = false">
-        <strong>{{ t.name }}</strong><span>{{ t.about }}</span>
+        <strong><component :is="t.icon" />{{ t.name }}</strong><span>{{ t.about }}</span>
       </button>
     </div>
     <p v-if="!picture.plain_background && tool === 'smart'" class="hint">The background here is busy, so the smart brush may bring back too much.</p>
@@ -412,9 +413,9 @@ const tools: { id: Tool; name: string; about: string }[] = [
     <label class="switch"><input v-model="ghost" type="checkbox" /><span>Show the original faintly</span></label>
 
     <div class="row">
-      <button type="button" class="btn grow" :disabled="!strokes.length" @click="undo">Undo</button>
-      <button type="button" class="btn grow" :disabled="!undone.length" @click="redo">Redo</button>
-      <button type="button" class="btn grow" :disabled="!strokes.length" @click="reset">Undo all</button>
+      <button type="button" class="btn grow" :disabled="!strokes.length" @click="undo"><UndoIcon />Undo</button>
+      <button type="button" class="btn grow" :disabled="!undone.length" @click="redo"><RedoIcon />Redo</button>
+      <button type="button" class="btn grow" :disabled="!strokes.length" @click="reset"><RestoreIcon />Undo all</button>
     </div>
     <p class="hint" role="status">
       <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="save">Save again</button></template>

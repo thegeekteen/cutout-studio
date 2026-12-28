@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { DoneIcon } from '../icons'
 import { scaleOf, type Look } from '../pdf'
 import { answerPages, picking } from '../store'
 
@@ -80,7 +81,7 @@ const add = () => { if (ticked.value.size) answerPages({ pages: [...ticked.value
           <span v-if="pdf.count === 1" class="leaf"><img :src="shown[n]" :class="{ coming: !shown[n] }" alt="The page" /></span>
           <button v-else type="button" role="checkbox" :aria-checked="ticked.has(n)" :aria-label="`Page ${n}`" @click="tick(n, $event)">
             <span class="leaf"><img :src="shown[n]" :class="{ coming: !shown[n] }" alt="" /></span>
-            <span class="check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.500l3.200 3.200L13 4.800" /></svg></span>
+            <span class="check"><DoneIcon /></span>
             {{ n }}
           </button>
         </li>

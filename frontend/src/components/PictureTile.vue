@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { image, look, type Picture } from '../api'
+import { AgainIcon, CloseIcon, DoneIcon } from '../icons'
 import { done, pixels, remove, rename, retry, sizeText, steps, warnings } from '../store'
 import NameField from './NameField.vue'
 import Pic from './Pic.vue'
@@ -24,7 +25,7 @@ const hint = computed(() => p.value.missing.length && !p.value.strokes_count)
         <template v-if="p.status === 'failed'">
           <strong>Did not work</strong>
           <small>{{ p.error }}</small>
-          <button type="button" class="btn" @click="retry(p.id)">Try again</button>
+          <button type="button" class="btn" @click="retry(p.id)"><AgainIcon />Try again</button>
         </template>
         <template v-else>
           <span>{{ says }}</span>
@@ -33,11 +34,11 @@ const hint = computed(() => p.value.missing.length && !p.value.strokes_count)
       </div>
     </div>
     <button type="button" class="check" role="checkbox" :aria-checked="selected" :aria-label="`Select ${p.name}`" @click="$emit('select', $event)">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.500l3.200 3.200L13 4.800" /></svg>
+      <DoneIcon />
     </button>
     <div class="about">
       <NameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name" />
-      <button type="button" class="btn quiet x" :aria-label="`${p.fresh && p.status !== 'failed' ? 'Cancel' : 'Remove'} ${p.name}`" @click="remove([p])">✕</button>
+      <button type="button" class="btn quiet x" :aria-label="`${p.fresh && p.status !== 'failed' ? 'Cancel' : 'Remove'} ${p.name}`" @click="remove([p])"><CloseIcon /></button>
     </div>
     <template v-if="p.kind === 'photo'">
       <p class="size">{{ pixels(p.output) }}</p>

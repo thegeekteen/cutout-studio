@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Picture } from '../api'
+import { AgainIcon, SpeedIcon } from '../icons'
 import { choose, doAgain, state } from '../store'
 
 const props = defineProps<{ selected: Picture[]; open: boolean }>()
@@ -14,7 +15,7 @@ const finished = computed(() => props.selected.filter((p) => p.status === 'ready
 
 <template>
   <details v-if="h && o" class="models" :open="open">
-    <summary>Speed and quality</summary>
+    <summary><SpeedIcon />Speed and quality</summary>
     <p class="hint">{{ slow ? 'No usable graphics card was found, so the processor does the work. That is slower.' : h.card ? `Using the graphics card (${h.card}).` : 'Using the graphics card.' }}</p>
     <fieldset>
       <legend>Enlarging</legend>
@@ -33,6 +34,6 @@ const finished = computed(() => props.selected.filter((p) => p.status === 'ready
       <p class="hint">Light needs half the memory, for phones and older computers. It makes more mistakes.</p>
     </fieldset>
     <p class="hint">This counts for pictures from now on.</p>
-    <button v-if="finished.length" type="button" class="btn" @click="doAgain(finished)">Do <span class="cut">{{ finished.length === 1 ? finished[0]!.name : `the ${finished.length} selected` }}</span> again</button>
+    <button v-if="finished.length" type="button" class="btn" @click="doAgain(finished)"><AgainIcon />Do <span class="cut">{{ finished.length === 1 ? finished[0]!.name : `the ${finished.length} selected` }}</span> again</button>
   </details>
 </template>

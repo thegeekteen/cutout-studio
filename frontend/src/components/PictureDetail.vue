@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { api, image, type Sticker } from '../api'
 import { busyField, useCover } from '../dialog'
+import { AllIcon, BackIcon, CutLineIcon, CutoutIcon, DownloadIcon, NextIcon, PreviousIcon, RemoveIcon, SizeIcon, SplitIcon, TouchIcon } from '../icons'
 import { change, get, question, remove, rename, retry, sizeText, steps, unit, useForAll, warnings } from '../store'
 import BrushEditor from './BrushEditor.vue'
 import NameField from './NameField.vue'
@@ -55,23 +56,23 @@ async function away() {
 <template>
   <section ref="dialog" class="detail" role="dialog" aria-modal="true" :aria-label="p.name" tabindex="-1">
     <header>
-      <button type="button" class="btn" @click="$emit('close')">←<span class="long">&nbsp;All stickers</span></button>
+      <button type="button" class="btn" aria-label="All stickers" @click="$emit('close')"><BackIcon /><span class="long">All stickers</span></button>
       <h2><NameField :name="p.name" :save="(name) => rename(p.id, name)" aria-label="Name of the sticker" /></h2>
       <span class="grow" />
       <template v-if="many">
-        <button type="button" class="btn quiet" aria-label="Previous picture" @click="$emit('step', -1)">‹</button>
-        <button type="button" class="btn quiet" aria-label="Next picture" @click="$emit('step', 1)">›</button>
+        <button type="button" class="btn quiet" aria-label="Previous picture" @click="$emit('step', -1)"><PreviousIcon /></button>
+        <button type="button" class="btn quiet" aria-label="Next picture" @click="$emit('step', 1)"><NextIcon /></button>
       </template>
-      <button type="button" class="btn main" :disabled="!ready" @click="get((w) => api.download(p.id, w))">Download</button>
+      <button type="button" class="btn main" :disabled="!ready" @click="get((w) => api.download(p.id, w))"><DownloadIcon />Download</button>
     </header>
 
     <div class="seg tabs" role="tablist">
-      <button type="button" role="tab" :aria-selected="tab === 'sticker'" :aria-pressed="tab === 'sticker'" @click="tab = 'sticker'">Size</button>
-      <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="tab = 'touch'">Touch up</button>
+      <button type="button" role="tab" :aria-selected="tab === 'sticker'" :aria-pressed="tab === 'sticker'" @click="tab = 'sticker'"><SizeIcon />Size</button>
+      <button type="button" role="tab" :aria-selected="tab === 'touch'" :aria-pressed="tab === 'touch'" :disabled="!ready" @click="tab = 'touch'"><TouchIcon />Touch up</button>
       <button type="button" role="tab" :aria-selected="tab === 'fix'" :aria-pressed="tab === 'fix'" :disabled="!ready" @click="tab = 'fix'">
-        Fix the cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
+        <CutoutIcon />Fix the cutout<i v-if="p.missing.length && !p.strokes_count" class="dot" title="Part may be missing" />
       </button>
-      <button type="button" role="tab" :aria-selected="tab === 'split'" :aria-pressed="tab === 'split'" :disabled="!ready" @click="tab = 'split'">Split</button>
+      <button type="button" role="tab" :aria-selected="tab === 'split'" :aria-pressed="tab === 'split'" :disabled="!ready" @click="tab = 'split'"><SplitIcon />Split</button>
     </div>
 
     <div v-show="tab === 'sticker'" ref="stage" class="stage mat ruled" :style="{ '--square': `${square}px` }">
@@ -99,9 +100,9 @@ async function away() {
       </div>
       <SettingsPanel :settings="[p.settings]" :ids="[p.id]" @change="(s, ids) => change(ids[0]!, s)" />
       <div class="foot">
-        <button v-if="many" type="button" class="btn" @click="useForAll(p)">Use these for all stickers</button>
-        <button type="button" class="btn" :disabled="!ready" @click="get((w) => api.cutLine(p.id, w))">Download the cut line (SVG)</button>
-        <button type="button" class="btn quiet" @click="away">Remove</button>
+        <button v-if="many" type="button" class="btn" @click="useForAll(p)"><AllIcon />Use these for all stickers</button>
+        <button type="button" class="btn" :disabled="!ready" @click="get((w) => api.cutLine(p.id, w))"><CutLineIcon />Download the cut line (SVG)</button>
+        <button type="button" class="btn quiet" @click="away"><RemoveIcon />Remove</button>
       </div>
     </div>
 

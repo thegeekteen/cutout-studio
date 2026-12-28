@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, image, type Kind, type Photo, type Project, type Sticker } from '../api'
+import { AddIcon, BackIcon, CloseIcon, DownloadIcon, DropIcon, MoveToIcon, RemoveIcon, SettingsIcon, SheetIcon, VIEW_ICONS } from '../icons'
 import { VIEWS, home, inside, show, swap, toProjects, view } from '../route'
 import { addFiles, beforehand, changeNew, changeSome, chosen, get, making, moving, naming, newSheet, picking, question, remove, renameProject, state, svgToo, waiting } from '../store'
 import LightPanel from './LightPanel.vue'
@@ -95,17 +96,17 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
 
 <template>
   <header class="inside">
-    <button type="button" class="btn back" @click="toProjects">←<span class="long">&nbsp;Projects</span></button>
+    <button type="button" class="btn back" aria-label="Projects" @click="toProjects"><BackIcon /><span class="long">Projects</span></button>
     <h1><NameField v-if="project" :name="project.name" :save="(name) => renameProject(project!.id, name)" aria-label="Project name" /></h1>
     <nav class="seg views" aria-label="What to make">
-      <button v-for="(label, kind) in VIEWS" :key="kind" type="button" :aria-pressed="view === kind" @click="home(kind)">{{ label }}<b v-if="of(kind).length">{{ of(kind).length }}</b></button>
+      <button v-for="(label, kind) in VIEWS" :key="kind" type="button" :aria-pressed="view === kind" @click="home(kind)"><component :is="VIEW_ICONS[kind]" />{{ label }}<b v-if="of(kind).length">{{ of(kind).length }}</b></button>
     </nav>
     <span v-if="progress" class="progress" role="status">{{ progress }}</span>
-    <button v-if="unfinished.length" type="button" class="btn quiet" @click="remove(unfinished)">Cancel{{ unfinished.length > 1 ? ' all' : '' }}</button>
+    <button v-if="unfinished.length" type="button" class="btn quiet stop" :aria-label="unfinished.length > 1 ? 'Cancel all' : 'Cancel'" title="Cancel" @click="remove(unfinished)"><CloseIcon /><span class="long">Cancel{{ unfinished.length > 1 ? ' all' : '' }}</span></button>
     <span class="grow" />
-    <button type="button" class="btn add" :class="{ main: !ready.length }" aria-label="Add pictures" @click="picker?.click()">Add<span class="long">&nbsp;{{ view === 'photo' ? 'photos' : 'pictures' }}</span></button>
-    <button v-if="ready.length && view === 'sticker'" type="button" class="btn" :disabled="arranging" @click="makeSheet"><span class="long">New sticker sheet</span><span class="short">Sheet</span></button>
-    <button v-if="ready.length" type="button" class="btn main" :disabled="!!making.length" @click="zip()">Download<span class="long">&nbsp;all ({{ ready.length }})</span></button>
+    <button type="button" class="btn add" :class="{ main: !ready.length }" aria-label="Add pictures" @click="picker?.click()"><AddIcon /><span>Add <span class="long">{{ view === 'photo' ? 'photos' : 'pictures' }}</span></span></button>
+    <button v-if="ready.length && view === 'sticker'" type="button" class="btn" :disabled="arranging" @click="makeSheet"><SheetIcon /><span class="long">New sticker sheet</span><span class="short">Sheet</span></button>
+    <button v-if="ready.length" type="button" class="btn main" :disabled="!!making.length" @click="zip()"><DownloadIcon /><span>Download <span class="long">all ({{ ready.length }})</span></span></button>
     <ProjectMenu v-if="project" :project="project" @gone="toProjects" />
     <input ref="picker" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden @change="picked" />
   </header>
@@ -125,6 +126,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
         <PictureTile v-for="p in pictures" :key="p.id" :picture="p" :selected="chosen.has(p.id)" @open="show(p.id)" @select="(e) => select(p.id, e)" />
       </ul>
       <button v-else type="button" class="drop mat" @click="picker?.click()">
+        <DropIcon />
         <strong>{{ view === 'photo' ? 'Drop photos here' : 'Drop pictures here' }}</strong>
         <span>{{ view === 'photo' ? 'to make them sharper and larger, change the background, crop them, or add text.' : 'to turn them into stickers with an outline, ready for the Cricut.' }}</span>
         <span>Or click to choose them. JPG, PNG, WebP or the pages of a PDF, as many as you like.</span>
@@ -146,7 +148,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
         <SettingsPanel v-else :settings="(selected as Sticker[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome(here, 'sticker', ids, s)" />
       </details>
       <details v-else-if="state.defaults" :key="view" class="chosen" :open="wide">
-        <summary>{{ view === 'photo' ? 'New photos' : 'New stickers' }}</summary>
+        <summary><SettingsIcon />{{ view === 'photo' ? 'New photos' : 'New stickers' }}</summary>
         <div class="none">
           <p class="hint">{{ pictures.length ? `For the ones you add next. To change ${view === 'photo' ? 'photos' : 'stickers'} that are here already, tick them.` : `Choose how your ${view === 'photo' ? 'photos' : 'stickers'} start. You can still change each one later.` }}</p>
           <button v-if="pictures.length" type="button" class="btn" @click="everything">Select all</button>
@@ -164,10 +166,10 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
     <button v-if="selected.length < pictures.length" type="button" class="btn quiet" @click="everything">Select all</button>
     <button type="button" class="btn quiet" @click="nothing">Clear</button>
     <span class="grow" />
-    <button v-if="selectedReady.length && view === 'sticker'" type="button" class="btn" :disabled="arranging" @click="makeSheet"><span class="long">Make a sheet</span><span class="short">Sheet</span></button>
-    <button type="button" class="btn" @click="moving = selected">Move</button>
-    <button v-if="selectedReady.length" type="button" class="btn" :disabled="!!making.length" @click="zip(selectedReady)">Download</button>
-    <button type="button" class="btn danger" @click="remove(selected)">Remove</button>
+    <button v-if="selectedReady.length && view === 'sticker'" type="button" class="btn" :disabled="arranging" @click="makeSheet"><SheetIcon /><span class="long">Make a sheet</span><span class="short">Sheet</span></button>
+    <button type="button" class="btn" @click="moving = selected"><MoveToIcon />Move</button>
+    <button v-if="selectedReady.length" type="button" class="btn" :disabled="!!making.length" @click="zip(selectedReady)"><DownloadIcon />Download</button>
+    <button type="button" class="btn danger" @click="remove(selected)"><RemoveIcon />Remove</button>
   </div>
 
   <SheetEditor v-if="openSheet" :key="openSheet.id" :id="openSheet.id" @close="show('')" />

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { Kind } from '../api'
+import { VIEW_ICONS } from '../icons'
 import { isPdf } from '../pdf'
 import { VIEWS, toProject } from '../route'
 import { addFiles, naming, newProject } from '../store'
@@ -40,7 +41,7 @@ async function make() {
       <div class="field">
         {{ naming.files.length ? 'Add as' : 'Start with' }}
         <div class="seg" role="group" :aria-label="naming.files.length ? 'Add as' : 'Start with'">
-          <button v-for="(label, k) in VIEWS" :key="k" type="button" :aria-pressed="kind === k" @click="kind = k">{{ label }}</button>
+          <button v-for="(label, k) in VIEWS" :key="k" type="button" :aria-pressed="kind === k" @click="kind = k"><component :is="VIEW_ICONS[k]" />{{ label }}</button>
         </div>
       </div>
       <p class="hint">Every project has room for both.</p>

@@ -5,6 +5,7 @@ import { hex } from '../core/colour'
 import { NO_LIGHT, shade, tone } from '../core/light'
 import { onto } from '../core/onto'
 import type { Pixels } from '../core/pixels'
+import { AddIcon, DoneIcon, LessIcon } from '../icons'
 import { pixelsOf } from '../paint'
 import { attempt } from '../store'
 import { useView } from '../view'
@@ -91,13 +92,13 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
       Hold to see before
     </button>
     <div class="zoom" @pointerdown.stop>
-      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)">−</button>
+      <button type="button" aria-label="Zoom out" @click="zoom(1 / 1.5)"><LessIcon /></button>
       <button type="button" @click="fit">Fit</button>
-      <button type="button" aria-label="Zoom in" @click="zoom(1.5)">+</button>
+      <button type="button" aria-label="Zoom in" @click="zoom(1.5)"><AddIcon /></button>
     </div>
   </div>
   <div class="side">
     <LightPanel ref="panel" :settings="[picture.settings]" :ids="[picture.id]" :sample="sample" @live="live" @change="(c, ids) => emit('change', c, ids)" />
-    <div class="foot"><button type="button" class="btn main" @click="$emit('done')">Done</button></div>
+    <div class="foot"><button type="button" class="btn main" @click="$emit('done')"><DoneIcon />Done</button></div>
   </div>
 </template>
