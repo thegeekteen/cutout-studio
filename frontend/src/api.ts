@@ -1,4 +1,4 @@
-import type { Answer, Call } from './core/core.worker'
+import type { Answer, Call, Cancel } from './core/core.worker'
 import type { Pixels, Plane } from './core/pixels'
 import type { Box, Change, Health, Kind, Listing, Mark, Options, Patch, Picture, Project, Sections, Sheet, SheetBrief, SheetChange, Stroke } from './types'
 export * from './types'
@@ -38,13 +38,21 @@ const plain = (v: unknown): unknown =>
 /** How far something is, 0 to 1. */
 export type Step = (f: number) => void
 
+/** For something that takes long: hears how far it is, and can stop it. */
+export interface Watch { step?: Step; stop?: AbortSignal }
+
 /** With `step`, the method in the worker gets one too, after its other arguments. */
-function call<T>(method: string, args: unknown[] = [], step?: Step): Promise<T> {
+function call<T>(method: string, args: unknown[] = [], { step, stop }: Watch = {}): Promise<T> {
   return new Promise<T>((yes, no) => {
     if (!worker) return no(new Error('Cutout Studio is open in another tab.'))
     const id = next++
     waiting.set(id, { yes, no, step })
     worker.postMessage({ id, method, args: args.map(plain), steps: !!step } satisfies Call)
+    stop?.addEventListener('abort', () => {
+      if (!waiting.delete(id)) return
+      worker?.postMessage({ cancel: id } satisfies Cancel)
+      no(new Error('Cancelled.'))
+    }, { once: true })
   })
 }
 
@@ -94,13 +102,13 @@ export const api = {
   arrange: (id: string, mode: 'keep' | 'size' | 'fit', size_in: number) => call<Sheet>('arrange', [id, mode, size_in]),
   removeSheet: (id: string) => call<void>('removeSheet', [id]),
 
-  download: (id: string) => save(call('download', [id])),
-  cutLine: (id: string) => save(call('cutLine', [id])),
-  downloadSome: (project: string, kind: Kind, svg: boolean, ids: string[] | null, step: Step) => save(call('downloadSome', [project, kind, svg, ids], step)),
-  downloadSheet: (id: string, svg: boolean, step: Step) => save(call('downloadSheet', [id, svg], step)),
-  downloadProject: (id: string, svg: boolean, step: Step) => save(call('downloadProject', [id, svg], step)),
-  saveBackup: (step: Step) => save(call('saveBackup', [], step)),
-  openBackup: (zip: Blob, step: Step) => call<number>('openBackup', [zip], step),
+  download: (id: string, w: Watch) => save(call('download', [id], w)),
+  cutLine: (id: string, w: Watch) => save(call('cutLine', [id], w)),
+  downloadSome: (project: string, kind: Kind, svg: boolean, ids: string[] | null, w: Watch) => save(call('downloadSome', [project, kind, svg, ids], w)),
+  downloadSheet: (id: string, svg: boolean, w: Watch) => save(call('downloadSheet', [id, svg], w)),
+  downloadProject: (id: string, svg: boolean, w: Watch) => save(call('downloadProject', [id, svg], w)),
+  saveBackup: (w: Watch) => save(call('saveBackup', [], w)),
+  openBackup: (zip: Blob, step: Step) => call<number>('openBackup', [zip], { step }),
 }
 
 // ---------- pictures to look at ----------

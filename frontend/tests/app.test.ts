@@ -638,6 +638,11 @@ test('a whole project in one zip', async () => {
   rising(steps, 3 + 1 + 2 * pages)
   for (const n of ['Stickers/a.png', 'Stickers/a.svg', 'Photos/cat.jpg', 'Sheets/Fun page 1.png', 'Sheets/Fun page 1.svg', 'Sheets/Fun (2) page 2.png']) expect(all).toContain(n)
   expect(new Set(all).size).toBe(all.length)
+  // cancelled after the first picture: the pages at the end are not made any more
+  const draw = vi.spyOn(core['sheets'], 'draw')
+  await expect(core.downloadProject(here, false, (f) => { if (f) throw new Error('cancelled') })).rejects.toThrow('cancelled')
+  expect(draw).not.toHaveBeenCalled()
+  await expect(core.saveBackup((f) => { if (f) throw new Error('cancelled') })).rejects.toThrow('cancelled')
   await expect(core.downloadProject(await project('Empty'), false)).rejects.toThrow(/Nothing is finished/)
 }, 60000)
 

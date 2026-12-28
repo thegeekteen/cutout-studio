@@ -19,6 +19,7 @@ const made = (name: string, data: Blob | string): Made => ({
   name, data: typeof data === 'string' ? new Blob([data], { type: 'image/svg+xml' }) : data,
 })
 
+/** Throws when the user has cancelled. */
 type Step = (f: number) => void
 /** Says how many of these are done, each time one is. One alone has nothing to count. */
 function counting(all: number, step: Step): () => void {
@@ -277,11 +278,14 @@ export class Core {
     const busy: Promise<Entry[]>[] = []
     const todo = [...jobs]
     while (todo.length || busy.length) {
-      while (todo.length && busy.length < 3)
-        busy.push(todo.shift()!().catch((e) => {
+      while (todo.length && busy.length < 3) {
+        const job = todo.shift()!().catch((e) => {
           if (e instanceof Refused) return []
           throw e
-        }).finally(one))
+        }).finally(one)
+        job.catch(() => {}) // when the one before it fails, or all are cancelled, nobody waits for this one
+        busy.push(job)
+      }
       for (const [name, data] of await busy.shift()!) yield [folder + name, data]
     }
   }

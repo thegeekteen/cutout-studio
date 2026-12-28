@@ -62,7 +62,7 @@ async function away() {
         <button type="button" class="btn quiet" aria-label="Previous picture" @click="$emit('step', -1)">‹</button>
         <button type="button" class="btn quiet" aria-label="Next picture" @click="$emit('step', 1)">›</button>
       </template>
-      <button type="button" class="btn main" :disabled="!ready" @click="get(() => api.download(p.id))">Download</button>
+      <button type="button" class="btn main" :disabled="!ready" @click="get((w) => api.download(p.id, w))">Download</button>
     </header>
 
     <div class="seg tabs" role="tablist">
@@ -100,7 +100,7 @@ async function away() {
       <SettingsPanel :settings="[p.settings]" :ids="[p.id]" @change="(s, ids) => change(ids[0]!, s)" />
       <div class="foot">
         <button v-if="many" type="button" class="btn" @click="useForAll(p)">Use these for all stickers</button>
-        <button type="button" class="btn" :disabled="!ready" @click="get(() => api.cutLine(p.id))">Download the cut line (SVG)</button>
+        <button type="button" class="btn" :disabled="!ready" @click="get((w) => api.cutLine(p.id, w))">Download the cut line (SVG)</button>
         <button type="button" class="btn quiet" @click="away">Remove</button>
       </div>
     </div>

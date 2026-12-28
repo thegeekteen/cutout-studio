@@ -29,7 +29,7 @@ onBeforeUnmount(() => { removeEventListener('pointerdown', outside); removeEvent
   <div ref="box" class="menu" @keydown.esc.stop="open = false">
     <button type="button" class="btn quiet x" :aria-label="`More for ${project.name}`" :aria-expanded="open" @click="open = !open">⋯</button>
     <div v-if="open" class="items">
-      <button v-if="project.ready" type="button" :disabled="!!making.length" @click="open = false; get((step) => api.downloadProject(project.id, svgToo, step))">Download everything</button>
+      <button v-if="project.ready" type="button" :disabled="!!making.length" @click="open = false; get((w) => api.downloadProject(project.id, svgToo, w))">Download everything</button>
       <button type="button" :disabled="copying.has(project.id)" @click="again">{{ copying.has(project.id) ? 'Making a copy…' : 'Duplicate' }}</button>
       <button type="button" class="bad" @click="away">Delete</button>
     </div>

@@ -42,6 +42,7 @@ onMounted(() => {
         <b aria-hidden="true">{{ Math.floor(made * 100) }} %</b>
         <progress :value="made" aria-label="Preparing your file" />
       </template>
+      <button type="button" class="btn" @click="making.forEach((m) => m.cancel())">Cancel</button>
     </div>
     <div class="notes" role="alert">
       <p v-for="n in state.notes" :key="n.id">{{ n.text }} <button type="button" aria-label="Dismiss" @click="dismiss(n.id)">✕</button></p>

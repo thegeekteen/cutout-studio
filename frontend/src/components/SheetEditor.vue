@@ -276,7 +276,7 @@ watch(page, () => { if (picked.value && picked.value.page !== page.value) picked
 
 async function download() {
   if (saving.value) await save() // what is on screen is what comes out
-  if (!saving.value) get((step) => api.downloadSheet(props.id, svgToo.value, step))
+  if (!saving.value) get((w) => api.downloadSheet(props.id, svgToo.value, w))
 }
 async function away() {
   if (await removeSheet(doc.value!)) {

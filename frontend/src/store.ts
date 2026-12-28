@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { api, image, sheetImage, type Box, type Change, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Step, type Sticker } from './api'
+import { api, image, sheetImage, type Box, type Change, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Sticker, type Watch } from './api'
 
 export const state = reactive({
   projects: null as Project[] | null,
@@ -57,17 +57,19 @@ export async function attempt<T>(job: () => Promise<T>): Promise<T | undefined> 
 }
 
 /** Files for the user that are being made. */
-export const making = ref<{ id: number; at: number | null }[]>([])
+export const making = ref<{ id: number; at: number | null; cancel: () => void }[]>([])
 /** How far the slowest of them is, 0 to 1. Null when there is nothing to count. */
 export const made = computed(() => {
   const all = making.value.flatMap((m) => m.at ?? [])
   return all.length ? Math.min(...all) : null
 })
 let makingId = 0
-export async function get(job: (step: Step) => Promise<void>) {
+export async function get(job: (w: Watch) => Promise<void>) {
   const id = ++makingId
-  making.value.push({ id, at: null })
-  await attempt(() => job((f) => { making.value.find((m) => m.id === id)!.at = f }))
+  const stop = new AbortController()
+  making.value.push({ id, at: null, cancel: () => stop.abort() })
+  const step = (f: number) => { making.value.find((m) => m.id === id)!.at = f }
+  await attempt(() => job({ step, stop: stop.signal }).catch((e) => { if (!stop.signal.aborted) throw e }))
   making.value = making.value.filter((m) => m.id !== id)
 }
 

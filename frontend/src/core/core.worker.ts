@@ -9,6 +9,8 @@ import { SIZES } from './studio'
 // Everything that lives as long as the page is open: projects, the queue, the models.
 
 export type Call = { id: number; method: string; args: unknown[]; steps?: boolean }
+/** The page does not want the answer to this call any more. */
+export type Cancel = { cancel: number }
 export type Answer = { id: number; done: unknown } | { id: number; error: string } | { id: number; step: number }
 
 const files = new BrowserFiles()
@@ -58,19 +60,30 @@ const starting = (async () => {
   }
 })()
 
-self.onmessage = async ({ data }: MessageEvent<Call | string>) => {
+const running = new Set<number>()
+
+self.onmessage = async ({ data }: MessageEvent<Call | Cancel | string>) => {
   if (typeof data === 'string') return
+  if ('cancel' in data) return void running.delete(data.cancel)
   const { id, method, args, steps } = data
   const say = (a: Answer) => self.postMessage(a)
+  running.add(id)
   try {
     const { core, own } = await starting
-    if (steps) args.push((step: number) => say({ id, step }))
+    // each step is also where a cancelled job stops
+    if (steps) args.push((step: number) => {
+      if (!running.has(id)) throw new Error('cancelled')
+      say({ id, step })
+    })
     const job = own[method] ?? (core as unknown as Record<string, (...a: never[]) => unknown>)[method]!.bind(core)
     say({ id, done: await job(...(args as never[])) })
     if (method === 'openBackup') void own.choose!((await own.options!()) as never)
   } catch (e) {
+    if (!running.has(id)) return
     const full = (e as Error)?.name === 'QuotaExceededError'
     if (!full) console.warn(method, e)
     say({ id, error: full ? FULL : String((e as Error)?.message ?? e) })
+  } finally {
+    running.delete(id)
   }
 }

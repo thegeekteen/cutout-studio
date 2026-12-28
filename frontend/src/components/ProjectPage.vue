@@ -54,7 +54,7 @@ function select(id: string, e: MouseEvent) {
 }
 const everything = () => (chosen.value = new Set(pictures.value.map((p) => p.id)))
 const nothing = () => (chosen.value = new Set())
-const zip = (of?: { id: string }[]) => get((step) => api.downloadSome(state.project, view.value, svgToo.value, of?.map((p) => p.id) ?? null, step))
+const zip = (of?: { id: string }[]) => get((w) => api.downloadSome(state.project, view.value, svgToo.value, of?.map((p) => p.id) ?? null, w))
 
 const forSheet = computed(() => (selectedReady.value.length ? selectedReady.value : ready.value))
 const openSheet = computed(() => state.sheets.find((s) => `sheet/${s.id}` === inside.value))

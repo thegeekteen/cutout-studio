@@ -53,7 +53,7 @@ async function away() {
         <button type="button" class="btn quiet" aria-label="Previous photo" @click="$emit('step', -1)">‹</button>
         <button type="button" class="btn quiet" aria-label="Next photo" @click="$emit('step', 1)">›</button>
       </template>
-      <button type="button" class="btn main" :disabled="p.status !== 'ready'" @click="get(() => api.download(p.id))">Download</button>
+      <button type="button" class="btn main" :disabled="p.status !== 'ready'" @click="get((w) => api.download(p.id, w))">Download</button>
     </header>
 
     <div class="seg tabs" role="tablist">
