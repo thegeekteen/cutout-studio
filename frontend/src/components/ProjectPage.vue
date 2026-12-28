@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { api, type Kind, type Photo, type Project, type Sticker } from '../api'
+import { api, image, type Kind, type Photo, type Project, type Sticker } from '../api'
 import { VIEWS, home, inside, show, swap, toProjects, view } from '../route'
 import { addFiles, changeSome, chosen, get, moving, naming, newSheet, question, remove, state, svgToo, waiting } from '../store'
 import ModelsPanel from './ModelsPanel.vue'
 import PhotoDetail from './PhotoDetail.vue'
 import PhotoPanel from './PhotoPanel.vue'
+import Pic from './Pic.vue'
 import PictureDetail from './PictureDetail.vue'
 import PictureTile from './PictureTile.vue'
 import ProjectMenu from './ProjectMenu.vue'
@@ -124,8 +125,11 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
       <p v-else class="hint">No stickers in this project. Drop pictures here to add some.</p>
     </div>
     <aside>
-      <details v-if="selected.length" :open="wide">
-        <summary>{{ selected.length > 1 ? `${selected.length} selected` : selected[0]!.name }}</summary>
+      <details v-if="selected.length" class="chosen" :open="wide">
+        <summary :title="selected.length > 1 ? undefined : selected[0]!.name">
+          <span class="pile"><Pic v-for="p in selected.slice(0, 3)" :key="p.id" :src="image(p, 'thumb')" alt="" /></span>
+          <span class="cut">{{ selected.length > 1 ? `${selected.length} ${view === 'photo' ? 'photos' : 'stickers'}` : selected[0]!.name }}</span>
+        </summary>
         <PhotoPanel v-if="view === 'photo'" :settings="(selected as Photo[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome('photo', ids, s)" />
         <SettingsPanel v-else :settings="(selected as Sticker[]).map((p) => p.settings)" :ids="ids" @change="(s, ids) => changeSome('sticker', ids, s)" />
       </details>
@@ -134,7 +138,7 @@ onBeforeUnmount(() => removeEventListener('keydown', keys))
         <p class="hint">Tick the {{ view === 'photo' ? 'photos' : 'stickers' }} you want to change. New ones start with the settings you chose last in this project.</p>
         <button v-if="pictures.length" type="button" class="btn" @click="everything">Select all</button>
       </div>
-      <label v-if="view === 'sticker'" class="switch svg"><input v-model="svgToo" type="checkbox" /><span>Add cut lines (SVG) to downloads</span></label>
+      <label v-if="view === 'sticker'" class="switch"><input v-model="svgToo" type="checkbox" /><span>Add cut lines (SVG) to downloads</span></label>
       <ModelsPanel :selected="selected" />
     </aside>
   </main>

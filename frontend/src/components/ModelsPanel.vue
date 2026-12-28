@@ -32,6 +32,6 @@ const finished = computed(() => props.selected.filter((p) => p.status === 'ready
       <p class="hint">Light needs half the memory, for phones and older computers. It makes more mistakes.</p>
     </fieldset>
     <p class="hint">This counts for pictures from now on.</p>
-    <button v-if="finished.length" type="button" class="btn" @click="doAgain(finished)">Do {{ finished.length === 1 ? finished[0]!.name : `the ${finished.length} selected` }} again</button>
+    <button v-if="finished.length" type="button" class="btn" @click="doAgain(finished)">Do <span class="cut">{{ finished.length === 1 ? finished[0]!.name : `the ${finished.length} selected` }}</span> again</button>
   </details>
 </template>
