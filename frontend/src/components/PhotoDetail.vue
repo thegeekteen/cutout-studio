@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { api, image, look, type Photo, type PhotoSettings } from '../api'
+import { plain } from '../core/light'
 import { busyField, useCover } from '../dialog'
 import { change, get, growth, makeSticker, pixels, question, remove, rename, retry, steps, useForAll } from '../store'
 import BrushEditor from './BrushEditor.vue'
@@ -44,7 +45,13 @@ const dialog = useTemplateRef('dialog')
 
 // while the models work on a change, the last result stays on screen
 const after = ref<string | null>(null)
-watch(p, (q) => { if (q.status === 'ready') after.value = look(q, 3200) }, { immediate: true, deep: true })
+const same = ref(false) // as before: nothing to compare
+watch(p, (q) => {
+  if (q.status !== 'ready') return
+  after.value = look(q, 3200)
+  const { settings: s } = q
+  same.value = q.whole[0] === q.input[0] && s.background === 'keep' && !q.see_through && !s.border && !q.extras_count && !q.touched && plain(s)
+}, { immediate: true, deep: true })
 const working = computed(() => (p.value.status === 'ready' || p.value.status === 'failed' ? '' : p.value.step ? steps[p.value.step] : 'Waiting'))
 
 useCover(dialog, (e) => {
@@ -100,7 +107,7 @@ async function away() {
     <TouchEditor v-else-if="tab === 'touch'" :picture="p" @done="tab = 'look'" />
     <BrushEditor v-else-if="tab === 'fix'" :picture="p" />
     <template v-else>
-      <CompareStage :before="image(p, 'before')" :after="after" :frame="p.frame" :input="p.input" :size="p.output" :edge="p.edge" :working="working" :progress="p.progress" />
+      <CompareStage :before="image(p, 'before')" :after="after" :frame="p.frame" :input="p.input" :size="p.output" :edge="p.edge" :same="same" :working="working" :progress="p.progress" />
       <div class="side">
         <div class="result">
           <strong>{{ pixels(p.output) }}</strong>

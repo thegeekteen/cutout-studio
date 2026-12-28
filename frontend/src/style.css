@@ -285,7 +285,7 @@ aside .chosen > .more { margin-top: 16px; }
 
 /* ---------- before and after ---------- */
 .compare { user-select: none; touch-action: none; cursor: ew-resize; }
-.compare.near { cursor: grab; }
+.compare.same { cursor: default; } .compare.near { cursor: grab; }
 .compare > img, .compare .old { position: absolute; max-width: none; }
 .compare .old > div { position: absolute; overflow: hidden; }
 .grip { position: absolute; width: 3px; margin-left: -1.5px; background: var(--yellow); cursor: ew-resize; outline-offset: 4px; }

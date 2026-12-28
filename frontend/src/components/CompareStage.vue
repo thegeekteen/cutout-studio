@@ -6,7 +6,7 @@ import { fitting, useView } from '../view'
 import Pic from './Pic.vue'
 
 /** Before on the left of the line, after on the right. Drag the line; pinch to look closer, two fingers to move. */
-const props = defineProps<{ before: string; after: string | null; frame: Frame | null; input: [number, number]; size: [number, number]; edge: number; working: string; progress: number }>()
+const props = defineProps<{ before: string; after: string | null; frame: Frame | null; input: [number, number]; size: [number, number]; edge: number; same: boolean; working: string; progress: number }>()
 
 const stage = useTemplateRef('stage')
 // scale 1 = the finished photo's pixels
@@ -38,7 +38,7 @@ function down(e: PointerEvent) {
   stage.value!.setPointerCapture(e.pointerId)
   const q = at(e)
   fingers.set(e.pointerId, q)
-  sliding = fingers.size === 1 && (!near.value || Math.abs(q.x - line.value) < 26)
+  sliding = !props.same && fingers.size === 1 && (!near.value || Math.abs(q.x - line.value) < 26)
   if (sliding) slide(q.x)
 }
 function move(e: PointerEvent) {
@@ -56,13 +56,13 @@ function up(e: PointerEvent) {
 
 <template>
   <div
-    ref="stage" class="stage mat compare" :class="{ near }" @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up"
+    ref="stage" class="stage mat compare" :class="{ near, same }" @pointerdown.prevent="down" @pointermove="move" @pointerup="up" @pointercancel="up"
     @wheel.prevent="wheel"
   >
     <template v-if="room.w">
       <Pic v-if="after" :src="after" alt="After" :style="box" />
-      <div class="old mat" :style="{ ...box, clipPath: after ? clip : undefined }"><div :style="{ inset: `${edge * view.z}px` }"><Pic :src="before" alt="Before" :style="old" /></div></div>
-      <template v-if="after">
+      <div v-if="!after || !same" class="old mat" :style="{ ...box, clipPath: after ? clip : undefined }"><div :style="{ inset: `${edge * view.z}px` }"><Pic :src="before" alt="Before" :style="old" /></div></div>
+      <template v-if="after && !same">
         <div
           class="grip" role="slider" tabindex="0" aria-label="Line between before and after" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(cut * 100)"
           :style="{ left: `${line}px`, top: `${Math.max(view.y, 0)}px`, height: `${Math.min(view.y + size[1] * view.z, room.h) - Math.max(view.y, 0)}px` }"
