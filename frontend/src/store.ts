@@ -1,5 +1,5 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { api, image, sheetImage, type Box, type Change, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Sticker } from './api'
+import { api, image, sheetImage, type Box, type Change, type Health, type Kind, type Listing, type Options, type Patch, type Photo, type Picture, type Project, type SheetBrief, type Step, type Sticker } from './api'
 
 export const state = reactive({
   projects: null as Project[] | null,
@@ -57,11 +57,18 @@ export async function attempt<T>(job: () => Promise<T>): Promise<T | undefined> 
 }
 
 /** Files for the user that are being made. */
-export const making = ref(0)
-export async function get(job: () => Promise<void>) {
-  making.value++
-  await attempt(job)
-  making.value--
+export const making = ref<{ id: number; at: number | null }[]>([])
+/** How far the slowest of them is, 0 to 1. Null when there is nothing to count. */
+export const made = computed(() => {
+  const all = making.value.flatMap((m) => m.at ?? [])
+  return all.length ? Math.min(...all) : null
+})
+let makingId = 0
+export async function get(job: (step: Step) => Promise<void>) {
+  const id = ++makingId
+  making.value.push({ id, at: null })
+  await attempt(() => job((f) => { making.value.find((m) => m.id === id)!.at = f }))
+  making.value = making.value.filter((m) => m.id !== id)
 }
 
 /** Editors with changes that are not kept yet: the browser asks before it closes the page. */

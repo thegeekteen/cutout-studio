@@ -19,6 +19,15 @@ const made = (name: string, data: Blob | string): Made => ({
   name, data: typeof data === 'string' ? new Blob([data], { type: 'image/svg+xml' }) : data,
 })
 
+type Step = (f: number) => void
+/** Says how many of these are done, each time one is. One alone has nothing to count. */
+function counting(all: number, step: Step): () => void {
+  if (all < 2) return () => {}
+  let n = 0
+  step(0)
+  return () => step(++n / all)
+}
+
 /** Everything the page can ask for. */
 export class Core {
   private studio: Studio
@@ -264,7 +273,7 @@ export class Core {
   private finished = (project: string, kind: Kind) => this.studio.of(project).filter((p) => p.kind === kind && p.ready && (kind === 'photo' || p.facts.content))
 
   /** A few at a time: each one is large in memory. What is deleted or emptied meanwhile is left out. */
-  private async *files_(jobs: (() => Promise<Entry[]>)[], folder = ''): AsyncIterable<Entry> {
+  private async *files_(jobs: (() => Promise<Entry[]>)[], one: () => void, folder = ''): AsyncIterable<Entry> {
     const busy: Promise<Entry[]>[] = []
     const todo = [...jobs]
     while (todo.length || busy.length) {
@@ -272,7 +281,7 @@ export class Core {
         busy.push(todo.shift()!().catch((e) => {
           if (e instanceof Refused) return []
           throw e
-        }))
+        }).finally(one))
       for (const [name, data] of await busy.shift()!) yield [folder + name, data]
     }
   }
@@ -289,22 +298,22 @@ export class Core {
   async cutLine(id: string): Promise<Made> {
     return made(...(await this.ready(id, 'sticker').made(true, false))[0]!)
   }
-  async downloadSome(project: string, kind: Kind, svg: boolean, ids: string[] | null): Promise<Made> {
+  async downloadSome(project: string, kind: Kind, svg: boolean, ids: string[] | null, step: Step = () => {}): Promise<Made> {
     const q = this.projects.get(project)
     const chosen = this.finished(project, kind).filter((p) => !ids || ids.includes(p.id))
     if (!chosen.length) throw new Refused('No picture is ready yet.')
-    return made(`${q.name} ${kind}s.zip`, await zip(this.files_(chosen.map((p) => () => p.made(svg)))))
+    return made(`${q.name} ${kind}s.zip`, await zip(this.files_(chosen.map((p) => () => p.made(svg)), counting(chosen.length, step))))
   }
   /** One page without a cut line is a PNG; anything more is a zip. */
-  async downloadSheet(id: string, svg: boolean): Promise<Made> {
+  async downloadSheet(id: string, svg: boolean, step: Step = () => {}): Promise<Made> {
     const s = this.sheets.get(id)
     const pages = this.sheets.filled(s)
     if (!pages.length) throw new Refused('There is nothing on this sheet yet.')
     if (pages.length === 1 && !svg) return made(...(await this.page(s, pages[0]!, false))[0]!)
-    return made(`${s.name}.zip`, await zip(this.files_(pages.map((n) => () => this.page(s, n, svg)))))
+    return made(`${s.name}.zip`, await zip(this.files_(pages.map((n) => () => this.page(s, n, svg)), counting(pages.length, step))))
   }
   /** Everything that is finished, in a folder for each kind. */
-  async downloadProject(id: string, svg: boolean): Promise<Made> {
+  async downloadProject(id: string, svg: boolean, step: Step = () => {}): Promise<Made> {
     const q: Project = this.projects.get(id)
     const taken: string[] = []
     const pages = this.projects.sheetsOf(id).flatMap((s) => {
@@ -313,23 +322,26 @@ export class Core {
       return this.sheets.filled(s).map((n) => () => this.page(s, n, svg, name))
     })
     const some = (kind: Kind) => this.finished(id, kind).map((p) => () => p.made(svg))
-    if (!some('sticker').length && !some('photo').length && !pages.length) throw new Refused('Nothing is finished in this project yet.')
+    const [stickers, photos] = [some('sticker'), some('photo')]
+    const count = stickers.length + photos.length + pages.length
+    if (!count) throw new Refused('Nothing is finished in this project yet.')
+    const one = counting(count, step)
     const all = this.files_.bind(this)
     async function* folders() {
-      yield* all(some('sticker'), 'Stickers/')
-      yield* all(some('photo'), 'Photos/')
-      yield* all(pages, 'Sheets/')
+      yield* all(stickers, one, 'Stickers/')
+      yield* all(photos, one, 'Photos/')
+      yield* all(pages, one, 'Sheets/')
     }
     return made(`${q.name}.zip`, await zip(folders()))
   }
 
-  async saveBackup(): Promise<Made> {
+  async saveBackup(step: Step = () => {}): Promise<Made> {
     if (!this.projects.all.size) throw new Refused('There is nothing to save yet.')
     const day = new Date().toLocaleDateString('sv') // year-month-day
-    return made(`Cutout Studio backup ${day}.zip`, await backup.save(this.studio))
+    return made(`Cutout Studio backup ${day}.zip`, await backup.save(this.studio, counting(this.studio.pictures.size, step)))
   }
   /** Comes back with the number of projects. */
-  async openBackup(file: Blob, step: (f: number) => void = () => {}): Promise<number> {
+  async openBackup(file: Blob, step: Step = () => {}): Promise<number> {
     const files = await unzip(file)
     const running = this.studio.go
     const n = await backup.open(files, this.studio, this.sheets, this.projects, step)

@@ -97,6 +97,8 @@ const dpiOf = async (m: Made) => {
   const i = new TextDecoder('latin1').decode(d.subarray(0, 100)).indexOf('pHYs')
   return new DataView(d.buffer).getUint32(i + 4) * 0.0254
 }
+/** From 0 to 1, one step for each of them. */
+const rising = (steps: number[], all: number) => expect(steps).toEqual(Array.from({ length: all + 1 }, (_, i) => i / all))
 const names = async (m: Made) => [...(await unzip(m.data)).keys()]
 
 test('from picture to download', async () => {
@@ -168,7 +170,9 @@ test('settings for several, and one zip', async () => {
   expect(got.defaults.sticker).toMatchObject({ size_in: 2, color: '#ff0000', outline_mm: 5 })
   got = await core.changeSome(here, 'sticker', ids.slice(2), { smooth: 0 })
   expect(got.pictures.map((p) => (p.settings as Settings).smooth)).toEqual([50, 50, 0])
-  const z = await core.downloadSome(here, 'sticker', false, null)
+  const steps: number[] = []
+  const z = await core.downloadSome(here, 'sticker', false, null, (f) => steps.push(f))
+  rising(steps, (await unzip(z.data)).size)
   expect((await names(z)).sort()).toEqual(['hero (2).png', 'hero.png', 'Ünï.png'])
   near(long(await opened(await (await unzip(z.data)).get('hero.png')!())), 600, 3)
   expect((await add('later.png')).settings).toMatchObject({ size_in: 2, smooth: 0 })
@@ -629,7 +633,9 @@ test('a whole project in one zip', async () => {
     await core.changeSheet(s.id, { name: 'Fun' })
   }
   expect(pages).toBeGreaterThan(1)
-  const all = await names(await core.downloadProject(here, true))
+  const steps: number[] = []
+  const all = await names(await core.downloadProject(here, true, (f) => steps.push(f)))
+  rising(steps, 3 + 1 + 2 * pages)
   for (const n of ['Stickers/a.png', 'Stickers/a.svg', 'Photos/cat.jpg', 'Sheets/Fun page 1.png', 'Sheets/Fun page 1.svg', 'Sheets/Fun (2) page 2.png']) expect(all).toContain(n)
   expect(new Set(all).size).toBe(all.length)
   await expect(core.downloadProject(await project('Empty'), false)).rejects.toThrow(/Nothing is finished/)
@@ -832,7 +838,9 @@ describe('backup', () => {
     await core.paint(ids[0], [{ mode: 'erase', smart: false, radius: 1, points: [], box: [0, 0, 5000, 300] }])
     await photo()
     const s = await core.newSheet(here, ids, 'letter')
-    const saved = await core.saveBackup()
+    const steps: number[] = []
+    const saved = await core.saveBackup((f) => steps.push(f))
+    rising(steps, (await core.list(here)).pictures.length)
     expect(saved.name).toMatch(/^Cutout Studio backup \d{4}-\d\d-\d\d\.zip$/)
     models.jobs.length = 0
     const old = (await core.list(here)).pictures

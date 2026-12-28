@@ -6,7 +6,7 @@ import ProjectDialog from './components/ProjectDialog.vue'
 import ProjectPage from './components/ProjectPage.vue'
 import ProjectsPage from './components/ProjectsPage.vue'
 import { VIEWS, projectId, view } from './route'
-import { addFiles, dismiss, enter, making, moving, naming, question, state, unsaved } from './store'
+import { addFiles, dismiss, enter, made, making, moving, naming, question, state, unsaved } from './store'
 
 const over = ref(false)
 watch(projectId, enter, { immediate: true, flush: 'sync' })
@@ -22,7 +22,7 @@ function came(files?: FileList) {
 }
 onMounted(() => {
   addEventListener('paste', (e) => came(e.clipboardData?.files))
-  addEventListener('beforeunload', (e) => { if (unsaved.size || making.value) e.preventDefault() })
+  addEventListener('beforeunload', (e) => { if (unsaved.size || making.value.length) e.preventDefault() })
 })
 </script>
 
@@ -36,7 +36,13 @@ onMounted(() => {
     <MoveDialog />
     <AskDialog />
     <div v-if="over" class="dropping" @dragleave="over = false">{{ projectId ? `Drop to add to ${VIEWS[view]}` : 'Drop to start a new project' }}</div>
-    <p v-if="making" class="making" role="status">Preparing your file…</p>
+    <div v-if="making.length" class="making">
+      <span role="status">Preparing your file…</span>
+      <template v-if="made !== null">
+        <b aria-hidden="true">{{ Math.floor(made * 100) }} %</b>
+        <progress :value="made" aria-label="Preparing your file" />
+      </template>
+    </div>
     <div class="notes" role="alert">
       <p v-for="n in state.notes" :key="n.id">{{ n.text }} <button type="button" aria-label="Dismiss" @click="dismiss(n.id)">✕</button></p>
     </div>

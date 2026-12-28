@@ -8,7 +8,7 @@ import { SIZES } from './studio'
 
 // Everything that lives as long as the page is open: projects, the queue, the models.
 
-export type Call = { id: number; method: string; args: unknown[] }
+export type Call = { id: number; method: string; args: unknown[]; steps?: boolean }
 export type Answer = { id: number; done: unknown } | { id: number; error: string } | { id: number; step: number }
 
 const files = new BrowserFiles()
@@ -60,11 +60,11 @@ const starting = (async () => {
 
 self.onmessage = async ({ data }: MessageEvent<Call | string>) => {
   if (typeof data === 'string') return
-  const { id, method, args } = data
+  const { id, method, args, steps } = data
   const say = (a: Answer) => self.postMessage(a)
   try {
     const { core, own } = await starting
-    if (method === 'openBackup') args.push((step: number) => say({ id, step }))
+    if (steps) args.push((step: number) => say({ id, step }))
     const job = own[method] ?? (core as unknown as Record<string, (...a: never[]) => unknown>)[method]!.bind(core)
     say({ id, done: await job(...(args as never[])) })
     if (method === 'openBackup') void own.choose!((await own.options!()) as never)

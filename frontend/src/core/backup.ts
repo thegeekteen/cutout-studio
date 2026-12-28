@@ -6,7 +6,7 @@ import { type Entry, zip } from './zip'
 
 // All projects in one zip, with the same folders as in the browser's storage.
 
-export async function* everything(studio: Studio): AsyncIterable<Entry> {
+export async function* everything(studio: Studio, one: () => void): AsyncIterable<Entry> {
   for (const folder of ['projects', 'sheets'])
     for (const f of await studio.files.list(folder)) {
       const b = await studio.files.read(`${folder}/${f}`)
@@ -16,9 +16,11 @@ export async function* everything(studio: Studio): AsyncIterable<Entry> {
     // together, so that it is all of one moment
     const all = await p.alone(async () => Promise.all((await studio.files.list(`pictures/${p.id}`)).map(async (f) => [p.file(f), await studio.files.read(p.file(f))] as const)))
     for (const [path, b] of all) if (b && !p.deleted) yield [path, b]
+    one()
   }
 }
-export const save = (studio: Studio) => zip(everything(studio))
+/** `one` hears of each picture that is in. */
+export const save = (studio: Studio, one: () => void) => zip(everything(studio, one))
 
 /** Puts everything next to what is there already: it all gets new names inside, so nothing is replaced. */
 export async function open(files: Map<string, () => Promise<Blob>>, studio: Studio, sheets: Sheets, projects: Projects, step: (f: number) => void) {

@@ -35,12 +35,16 @@ export function stop() {
 const plain = (v: unknown): unknown =>
   v instanceof Blob || ArrayBuffer.isView(v) || v === null || typeof v !== 'object' ? v : Array.isArray(v) ? v.map(plain) : Object.fromEntries(Object.entries(v).map(([k, w]) => [k, plain(w)]))
 
-function call<T>(method: string, args: unknown[] = [], step?: (f: number) => void): Promise<T> {
+/** How far something is, 0 to 1. */
+export type Step = (f: number) => void
+
+/** With `step`, the method in the worker gets one too, after its other arguments. */
+function call<T>(method: string, args: unknown[] = [], step?: Step): Promise<T> {
   return new Promise<T>((yes, no) => {
     if (!worker) return no(new Error('Cutout Studio is open in another tab.'))
     const id = next++
     waiting.set(id, { yes, no, step })
-    worker.postMessage({ id, method, args: args.map(plain) } satisfies Call)
+    worker.postMessage({ id, method, args: args.map(plain), steps: !!step } satisfies Call)
   })
 }
 
@@ -92,11 +96,11 @@ export const api = {
 
   download: (id: string) => save(call('download', [id])),
   cutLine: (id: string) => save(call('cutLine', [id])),
-  downloadSome: (project: string, kind: Kind, svg: boolean, ids: string[] | null) => save(call('downloadSome', [project, kind, svg, ids])),
-  downloadSheet: (id: string, svg: boolean) => save(call('downloadSheet', [id, svg])),
-  downloadProject: (id: string, svg: boolean) => save(call('downloadProject', [id, svg])),
-  saveBackup: () => save(call('saveBackup')),
-  openBackup: (zip: Blob, step: (f: number) => void) => call<number>('openBackup', [zip], step),
+  downloadSome: (project: string, kind: Kind, svg: boolean, ids: string[] | null, step: Step) => save(call('downloadSome', [project, kind, svg, ids], step)),
+  downloadSheet: (id: string, svg: boolean, step: Step) => save(call('downloadSheet', [id, svg], step)),
+  downloadProject: (id: string, svg: boolean, step: Step) => save(call('downloadProject', [id, svg], step)),
+  saveBackup: (step: Step) => save(call('saveBackup', [], step)),
+  openBackup: (zip: Blob, step: Step) => call<number>('openBackup', [zip], step),
 }
 
 // ---------- pictures to look at ----------

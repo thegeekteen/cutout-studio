@@ -23,7 +23,7 @@ function picked(e: Event) {
       <template v-if="room && room.used > 1e7"> In use: {{ size(room.used) }}, models included.</template>
     </p>
     <div class="row">
-      <button v-if="state.projects?.length" type="button" class="btn" :disabled="!!making" @click="get(api.saveBackup)">Save a backup</button>
+      <button v-if="state.projects?.length" type="button" class="btn" :disabled="!!making.length" @click="get(api.saveBackup)">Save a backup</button>
       <button type="button" class="btn" :disabled="opening !== null" @click="zip?.click()">{{ opening === null ? 'Open a backup' : `Opening… ${Math.round(opening * 100)} %` }}</button>
     </div>
     <input ref="zip" type="file" accept=".zip,application/zip" hidden @change="picked" />

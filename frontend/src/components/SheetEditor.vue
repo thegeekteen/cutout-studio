@@ -276,7 +276,7 @@ watch(page, () => { if (picked.value && picked.value.page !== page.value) picked
 
 async function download() {
   if (saving.value) await save() // what is on screen is what comes out
-  if (!saving.value) get(() => api.downloadSheet(props.id, svgToo.value))
+  if (!saving.value) get((step) => api.downloadSheet(props.id, svgToo.value, step))
 }
 async function away() {
   if (await removeSheet(doc.value!)) {
@@ -327,7 +327,7 @@ onBeforeUnmount(() => {
   <section class="detail sheet" role="dialog" aria-modal="true" aria-label="Sticker sheet">
     <header>
       <button type="button" class="btn" @click="$emit('close')">←<span class="long">&nbsp;All stickers</span></button>
-      <NameField v-if="doc" class="title" type="text" :name="doc.name" :save="rename" aria-label="Name of the sheet" />
+      <NameField v-if="doc" class="title" :name="doc.name" :save="rename" aria-label="Name of the sheet" />
       <span class="hint long" role="status">
         <template v-if="saving === 'failed'">Not saved. <button type="button" class="link" @click="changed(0)">Save again</button></template>
         <template v-else>{{ saving ? 'Saving…' : 'Saved' }}</template>
