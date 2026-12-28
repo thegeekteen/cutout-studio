@@ -52,8 +52,9 @@ Click the name of a project to change it.
 2. **Set size and outline** on the right, for the pictures that are ticked. New pictures are ticked for you, and start with the settings you used last in this project. "Mixed" means that the ticked ones differ. Click a picture to open it and change only that one.
 3. **Look for the tags.** "Part may be missing", "Cuts as 3 pieces" and "Too big for Letter" are worth opening.
 4. **Fix the cutout.** "Check them one by one" goes to each part that may be missing and shows in yellow what would come back. For the rest there is a brush. "Bring back, smart" returns only what differs from the background, so you can paint roughly. "Erase an area" takes away everything inside a line you draw, for example to keep only a head. Two fingers on a trackpad move the picture and a pinch zooms; with a mouse, hold Ctrl and scroll to zoom, and drag with the right button to move. The brush keeps its size on the screen, so zoom in for fine work.
-5. **Make a sticker sheet** to put several on one page. The stickers are arranged for you by their real shape; after that you can drag, size, turn, duplicate or take them off. Sheets are saved by themselves and stay above your stickers, so you can open and change them later. You get a warning when stickers touch, because they would be cut as one piece.
-6. **Download**, then type the size shown under the sticker in Design Space.
+5. **Split a picture with several faces.** Open it and choose "Split". Every part has a number: tick the ones you want, and each becomes a sticker of its own. Small things such as letters and logos start unticked. If two touch each other, use "Draw around one"; if one sticker should have several parts, use "Join ticked parts". The picture itself stays, so "Download all" includes it until you remove it.
+6. **Make a sticker sheet** to put several on one page. The stickers are arranged for you by their real shape; after that you can drag, size, turn, duplicate or take them off. Sheets are saved by themselves and stay above your stickers, so you can open and change them later. You get a warning when stickers touch, because they would be cut as one piece.
+7. **Download**, then type the size shown under the sticker in Design Space.
 
 "Fit the page" is the largest size inside the Print Then Cut area (Letter 7.44 × 9.94 in, A4 7.2 × 10.62 in, for Explore, Maker and Venture). The page corners are partly used by the sensor marks. Sheets keep 0.7 in free in every corner; that is a careful guess, since Cricut's exact figure could not be checked. Single stickers are not checked for this.
 
@@ -83,7 +84,7 @@ The storage belongs to the address: `localhost:8701` and another port or website
 
 ## For developers
 
-- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
+- `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `split.ts`: several subjects in one picture. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
 - `frontend/src/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
 - `frontend/src/` is Vue 3 and TypeScript. `view.ts` is moving and zooming, for the brush and for before and after; how fast is at its top. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
 - `tools/models/export.py` turns the published weights into what WebGPU can run; `birefnet.py` is the model it needs for that. `Dockerfile` calls it, so this is the only Python left, and only for building.
