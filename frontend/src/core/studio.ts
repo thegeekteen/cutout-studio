@@ -1,4 +1,4 @@
-import type { Change, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
+import type { Box, Change, PhotoSettings, Picture as Public, Settings, Stroke } from '../types'
 import { type Files, Refused } from './files'
 import * as im from './imaging'
 import { EDITOR, type Facts, type Kind, LIMITS, type Pool, type Shown } from './jobs'
@@ -336,8 +336,9 @@ export class Studio {
     await p.save()
   }
 
-  async nothingMissing(p: Picture) {
-    p.facts.missing = []
+  /** All of the parts found, or only one of them, are not missing after all. */
+  async nothingMissing(p: Picture, box?: Box) {
+    p.facts.missing = box ? (p.facts.missing ?? []).filter((b) => b.some((v, i) => v !== box[i])) : []
     await p.save()
   }
 

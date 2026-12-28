@@ -139,6 +139,17 @@ test('the brush survives closing the page, and can be undone', async () => {
   expect((await core.paint(p.id, [])).width_in).toBe(p.width_in)
 })
 
+test('one part can be left out, without the others', async () => {
+  const two = draw(300, 400, [255, 255, 255, 255], [[200, 20, 20, 255], 80, 80, 220, 320], [[10, 10, 10, 255], 20, 200, 80, 206], [[10, 10, 10, 255], 220, 120, 280, 128])
+  const p = await done('a.png', await encode(two))
+  expect(p.missing).toHaveLength(2)
+  const [first, second] = p.missing
+  expect((await core.change(p.id, { not_missing: first! })).missing).toEqual([second])
+  const again = await start()
+  expect((await again.one(p.id)).missing).toEqual([second])
+  expect((await again.change(p.id, { nothing_missing: true })).missing).toEqual([])
+})
+
 test('erasing everything is not a crash', async () => {
   const p = await done('a.png')
   const q = await core.paint(p.id, [{ mode: 'erase', smart: false, radius: 1, points: [], box: [0, 0, 5000, 5000] }])

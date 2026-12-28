@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { api, image, type Box, type Picture, type Stroke } from '../api'
-import { Painter, load, type Layers } from '../paint'
-import { attempt, edit, note, nothingMissing, put, unsaved } from '../store'
+import { Painter, canvas, load, type Layers } from '../paint'
+import { attempt, edit, note, nothingMissing, notMissing, put, unsaved } from '../store'
 import { useView } from '../view'
 
 const props = defineProps<{ picture: Picture }>()
@@ -18,7 +18,7 @@ const saving = ref<'' | 'waiting' | 'busy' | 'failed'>('')
 watch(saving, (s) => (s ? unsaved.add(props.picture.id) : unsaved.delete(props.picture.id)))
 
 const stage = useTemplateRef('stage'), screen = useTemplateRef('screen'), map = useTemplateRef('map')
-const { room, view, near, fit, centre, zoom, halt, at: spot, wheel, fingers, drag } = useView(stage, () => [W, H], { most: () => 8, slack: 0.35 })
+const { room, view, near, fit, centre, zoom, halt, show, at: spot, wheel, fingers, drag } = useView(stage, () => [W, H], { most: () => 8, slack: 0.35 })
 const layers = shallowRef<Layers>()
 let painter: Painter | undefined
 
@@ -45,9 +45,11 @@ function paint() {
     g.globalAlpha = 1
   }
   g.drawImage(painter.out, 0, 0)
+  if (hint.value && asked.value) g.drawImage(hint.value, Math.round(asked.value[0]), Math.round(asked.value[1]))
   g.lineWidth = 2 / view.z
-  for (const [x0, y0, x1, y1] of open.value) {
-    g.setLineDash([8 / view.z, 6 / view.z])
+  for (const b of open.value) {
+    const [x0, y0, x1, y1] = b
+    g.setLineDash(asked.value && same(b, asked.value) ? [] : [8 / view.z, 6 / view.z])
     g.strokeStyle = '#ffd447'
     g.strokeRect(x0, y0, x1 - x0, y1 - y0)
   }
@@ -212,12 +214,61 @@ function again() {
 // ---------- parts the model may have missed ----------
 
 // a place counts as handled once a stroke or "bring back" touches it
-const open = computed(() => props.picture.missing.filter(([x0, y0, x1, y1]) =>
+const same = (a: Box, b: Box) => a.every((v, i) => v === b[i])
+const left = ref<Box[]>([]) // left out just now, and not saved yet
+const open = computed(() => props.picture.missing.filter((b) => !left.value.some((l) => same(l, b))).filter(([x0, y0, x1, y1]) =>
   !strokes.value.some((s) => s.mode === 'restore' && (s.box
     ? s.box[0] === x0 && s.box[1] === y0
     : s.points.some(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1)))))
 const bringBack = (boxes: Box[]) =>
   add(...boxes.map((box): Stroke => ({ mode: 'restore', smart: true, radius: 1, points: [], box: [...box] })))
+
+// one by one: goes to each part and shows what would come back
+const queue = ref<Box[]>([])
+const step = ref(-1)
+const asked = computed(() => queue.value[step.value])
+const waits = computed(() => !!asked.value && open.value.some((b) => same(b, asked.value!))) // not painted over yet
+const allDone = ref(false)
+watch(open, (o) => { if (o.length) allDone.value = false })
+
+function check() {
+  queue.value = open.value.map((b) => [...b])
+  step.value = 0
+  show(asked.value!)
+}
+function next() {
+  step.value = queue.value.findIndex((b, i) => i > step.value && open.value.some((o) => same(o, b)))
+  if (asked.value) return show(asked.value)
+  allDone.value = !open.value.length
+  show(null)
+}
+function answer(back: boolean) {
+  const box = asked.value!
+  if (back) bringBack([box])
+  else void leaveOut(box)
+  next()
+}
+async function leaveOut(box: Box) {
+  left.value.push(box)
+  await notMissing(props.picture.id, box)
+  left.value = left.value.filter((b) => !same(b, box)) // if saving failed, it is open again
+}
+
+/** What "Bring it back" would add, in yellow. */
+const hint = computed(() => {
+  if (!layers.value || !painter || !asked.value || !waits.value) return null
+  void strokes.value // the brush may have changed this spot
+  const [x0, y0, x1, y1] = asked.value.map(Math.round) as Box
+  const c = canvas(x1 - x0, y1 - y0), g = c.getContext('2d')!
+  g.drawImage(layers.value.smart, -x0, -y0)
+  g.globalCompositeOperation = 'source-atop'
+  g.fillStyle = '#ffd447b8'
+  g.fillRect(0, 0, c.width, c.height)
+  g.globalCompositeOperation = 'destination-out'
+  g.drawImage(painter.out, -x0, -y0)
+  return c
+})
+watch([hint, open], draw)
 
 // ---------- saving ----------
 
@@ -322,12 +373,29 @@ const tools: { id: Tool; name: string; about: string }[] = [
   </div>
 
   <div class="side">
-    <div v-if="open.length" class="found">
+    <div v-if="asked" class="found">
+      <strong role="status">Part {{ step + 1 }} of {{ queue.length }}</strong>
+      <template v-if="waits">
+        <p class="hint">What is yellow would come back. Is it part of the picture? It can also be a shadow or a watermark.</p>
+        <div class="row">
+          <button type="button" class="btn main grow" @click="answer(true)">Bring it back</button>
+          <button type="button" class="btn grow" @click="answer(false)">Leave it out</button>
+        </div>
+      </template>
+      <template v-else>
+        <p class="hint">You painted here. Go on when it looks right.</p>
+        <button type="button" class="btn main" @click="next">{{ step + 1 < queue.length ? 'Next' : 'Done' }}</button>
+      </template>
+      <button type="button" class="btn quiet" @click="step = -1">Stop checking</button>
+    </div>
+    <div v-else-if="open.length" class="found">
       <strong>{{ open.length === 1 ? 'One part' : `${open.length} parts` }} may be missing</strong>
-      <p class="hint">Look inside the yellow frames. It can also be a shadow or a watermark.</p>
-      <button type="button" class="btn main" :disabled="!layers" @click="bringBack(open)">{{ open.length === 1 ? 'Bring it back' : 'Bring all back' }}</button>
+      <p class="hint">They have yellow frames. It can also be a shadow or a watermark.</p>
+      <button type="button" class="btn main" :disabled="!layers" @click="check">{{ open.length === 1 ? 'Check it' : 'Check them one by one' }}</button>
+      <button type="button" class="btn" :disabled="!layers" @click="bringBack(open)">{{ open.length === 1 ? 'Bring it back' : 'Bring all back' }}</button>
       <button type="button" class="btn" @click="nothingMissing(picture.id)">Nothing is missing</button>
     </div>
+    <p v-else-if="allDone" class="found" role="status">All parts checked.</p>
 
     <div class="tools" role="radiogroup" aria-label="Brush">
       <button v-for="t in tools" :key="t.id" type="button" role="radio" :aria-checked="tool === t.id" @click="tool = t.id; moving = false">

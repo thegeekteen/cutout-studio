@@ -1,4 +1,4 @@
-import type { Change, Health, Kind, Listing, Picture as Public, Project as PublicProject, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
+import type { Box, Change, Health, Kind, Listing, Picture as Public, Project as PublicProject, Sheet as Full, SheetBrief, SheetChange, Stroke } from '../types'
 import * as backup from './backup'
 import { type Files, Refused } from './files'
 import { DPI } from './imaging'
@@ -101,11 +101,12 @@ export class Core {
       return { pictures: [], rejected: [{ name, reason: e.message }] }
     }
   }
-  async change(id: string, body: { settings?: Change; name?: string; nothing_missing?: true }) {
+  async change(id: string, body: { settings?: Change; name?: string; nothing_missing?: true; not_missing?: Box }) {
     const p = this.studio.get(id)
     if (body.settings) await this.studio.setSettings(p, merged(p.kind, p.saved.settings as never, body.settings))
     if (body.name) await this.studio.rename(p, body.name)
     if (body.nothing_missing) await this.studio.nothingMissing(p)
+    if (body.not_missing) await this.studio.nothingMissing(p, body.not_missing)
     await this.projects.touch(p.saved.project)
     return p.public()
   }
