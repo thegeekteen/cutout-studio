@@ -7,7 +7,7 @@ import type { Settings, Stroke } from '../src/types'
 import facts from './golden/facts.json'
 import { differ, golden, grey } from './pictures'
 
-// Against what the first, Python version made of the same pictures; see tools/golden.py
+// Against pictures the first version of this app made, in Python. It is in git, before the commit that removed `backend/`.
 
 const close = (got: ReturnType<typeof differ>, edge = 0.001, colour = 1) => {
   expect(got).toEqual({ edge: expect.any(Number), colour: expect.any(Number) })

@@ -1,9 +1,0 @@
-# added by old.start.sh when there is a graphics card WSL can reach
-services:
-  app:
-    build:
-      args: { FLAVOUR: gpu }
-    image: cutout-studio:gpu
-    devices: ["/dev/dxg"]
-    volumes: ["/usr/lib/wsl/lib/libdxcore.so:/usr/lib/libdxcore.so:ro"]
-    shm_size: 1g

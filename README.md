@@ -86,9 +86,8 @@ The storage belongs to the address: `localhost:8701` and another port or website
 - `frontend/src/core/` does the work, in workers. `core.ts`: everything the page can ask for. `studio.ts`: pictures and queue. `jobs.ts`: the heavy steps on one picture. `imaging.ts`: cutout, brush, outline, sizes; `shapes.ts`, `foreground.ts`, `resize.ts`, `turn.ts` and `png.ts` are what it needs. `sheet.ts`, `project.ts`, `backup.ts`, `zip.ts`: as named.
 - `frontend/src/core/models/`: downloads the models, runs them, starts them again after a failure, falls back to the processor.
 - `frontend/src/` is Vue 3 and TypeScript. `api.ts` is the way to the workers. For a desktop or phone app, two things are worth changing: `files.ts` (where things are kept) and `save` in `api.ts` (how a file gets to the user).
-- `tools/models/export.py` turns the published weights into what WebGPU can run. `Dockerfile` calls it.
-- `./test.sh` runs the tests. `tools/golden.py` made the reference pictures for them with the Python version.
+- `tools/models/export.py` turns the published weights into what WebGPU can run; `birefnet.py` is the model it needs for that. `Dockerfile` calls it, so this is the only Python left, and only for building.
+- `HANDOFF.md`: what was learned, and what is left to do.
+- `./test.sh` runs the tests. The reference pictures in `frontend/tests/golden/` come from the first version of the app, which was in Python.
 - `frontend/bench/` is a speed test for other devices: `npx vite build --mode bench`.
 - `http://localhost:8701/?processor` leaves the graphics card alone.
-
-**The first version** (Python, for AMD cards in WSL) is still here: `./old.start.sh`, on port 8700, with `backend/`, `old.*` and `data/`. `HANDOFF.md` and `reference/` tell how it came about.

@@ -13,7 +13,7 @@ ADD --checksum=sha256:6a1e050c6ec2697e5ed268455df544782b023acf8643ab771250979094
 RUN pip install --no-cache-dir torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
 COPY tools/models/requirements.txt /w/
 RUN pip install --no-cache-dir -r /w/requirements.txt && pip install --no-cache-dir --no-deps spandrel==0.4.2
-COPY tools/models/export.py backend/app/birefnet.py /w/
+COPY tools/models/export.py tools/models/birefnet.py /w/
 RUN cd /w && python export.py /pth /models
 
 FROM node:24-alpine AS node
